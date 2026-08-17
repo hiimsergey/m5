@@ -17,11 +17,11 @@ Options:
   --help               print this message
   --safe               exit with error on encountering undefined macro
 
-  -o:<file>            write result into file
+  -o <file>            write result into file
                          if not given, write to stdout
-  -p:<text>            set string marking beginning of m5 directive lines
+  -p <text>            set string marking beginning of m5 directive lines
                          if value not given, default is "m5"
-  -d:<key>[=<number>]  define macro with value
+  -d <key>[=<number>]  define macro with value
                          if value not given, default is 1
 ```
 
@@ -39,7 +39,7 @@ m5 end
 Given this as the input file, m5 will only include `hi alice` in the output if the macro `alice` is defined with a truthy value, i.e. anything except 0. To do so, run:
 
 ```sh
-$ m5 input.txt -d:alice
+$ m5 input.txt -d alice
 ```
 
 The string `m5` in the file is the prefix. Only lines starting with the prefix, preceeded by any amount whitespace, are read as m5 directives.
@@ -47,7 +47,7 @@ The string `m5` in the file is the prefix. Only lines starting with the prefix, 
 By default, the output will go to stdout. Alternatively, you can set an output file:
 
 ```sh
-$ m5 input.txt -d:alice -o:output.txt
+$ m5 input.txt -d alice -o output.txt
 ```
 
 The order of CLI arguments doesn't matter.
@@ -56,7 +56,7 @@ The order of CLI arguments doesn't matter.
 Instead of an input, m5 also supports receiving input through piping:
 
 ```sh
-$ cat input.txt | grep -v pattern | m5 -o:output.txt
+$ cat input.txt | grep -v pattern | m5 -o output.txt
 ```
 
 ### Setting a custom prefix
@@ -69,7 +69,7 @@ if you see this, 'bob' is set to true
 The default prefix `m5` can be overridden with with -p flag:
 
 ```
-$ m5 input.txt -o:output.txt -p:.
+$ m5 input.txt -o output.txt -p .
 ```
 
 ### Keywords
@@ -191,7 +191,7 @@ m5 end
 ```
 
 ```sh
-$ m5 input.txt -o:output.txt --safe
+$ m5 input.txt -o output.txt --safe
 error: line 1: Undefined macro found! (You see this error because of --safe)
 ```
 

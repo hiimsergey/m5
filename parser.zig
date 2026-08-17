@@ -6,8 +6,6 @@ const CompareOperator = std.math.CompareOperator;
 const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
 
-const gpa = std.testing.allocator;
-
 const NextAdjustedError = error{
 	DoubleEquals,
 	UnclosedParenthesis,
@@ -71,7 +69,7 @@ const ParseIterator = struct {
 	/// forward and alters the upcoming string to determine the correct comparison
 	/// operator.
 	fn nextAdjusted(self: *ParseIterator) NextAdjustedError!struct {[]const u8, ?CompareOperator} {
-		std.debug.assert(std.mem.eql(u8, self.tokens, "<>="));
+		std.debug.assert(a.eql(self.tokens, "<>="));
 
 		const nx: ParseIterator.Next = (try self.next()).?;
 		if (nx.item.len == 0) return NextAdjustedError.UnexpectedOperator;
@@ -155,6 +153,9 @@ pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bo
 }
 
 test parse {
+	const gpa = std.testing.gpa;
+	const io = std.testing.io;
+
 	const expTrue = struct {
 		fn expTrue(expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectEqual(true, parse(expr, 1, ctx));
@@ -171,11 +172,11 @@ test parse {
 		}
 	}.expError;
 
-	log.setup(std.testing.io);
+	log.setup(io);
 	defer log.stderr.flush() catch {};
 
 	var ctx = Context.init(gpa);
-	defer ctx.deinit(std.testing.io);
+	defer ctx.deinit(io);
 	try ctx.macros.put("true", 1);
 	try ctx.macros.put("ft", 42);
 	try ctx.macros.put("верно", 1);
@@ -226,6 +227,8 @@ test parse {
 	try expTrue("(true = !false) = (!false = true)", &ctx);
 	try expTrue("(true | false) = 1", &ctx);
 	try expTrue("(true > b) | (c & d)", &ctx);
+	try expTrue("1\t<\t2\t<\t3", &ctx);
+	try expTrue("1\t< 2\t< 3", &ctx);
 
 	try expFalse("0", &ctx);
 	try expFalse("-0", &ctx);
@@ -240,7 +243,8 @@ test parse {
 	try expFalse("false & false", &ctx);
 	try expFalse("false < false", &ctx);
 	try expFalse("false > false", &ctx);
-	try expFalse("1 < 3 < 2", &ctx);
+	try expFalse("1<3<2", &ctx);
+	try expFalse("1<3<2", &ctx);
 	try expFalse("false | false & false", &ctx);
 	try expFalse("false & (true | true)", &ctx);
 	try expFalse("a <! b", &ctx);
@@ -272,10 +276,25 @@ test parse {
 	try expError(UnexpectedOperator, "true < = false", &ctx);
 	try expError(UnexpectedOperator, "& a", &ctx);
 	try expError(UnexpectedOperator, "a &", &ctx);
+	try expError(UnexpectedOperator, "a |", &ctx);
+	try expError(UnexpectedOperator, "& a", &ctx);
+	try expError(UnexpectedOperator, "| a", &ctx);
+	try expError(UnexpectedOperator, "a =", &ctx);
+	try expError(UnexpectedOperator, "= a", &ctx);
+	try expError(UnexpectedOperator, "a !=", &ctx);
+	try expError(UnexpectedOperator, "!= a", &ctx);
 	try expError(UnexpectedOperator, "a &| b", &ctx);
 	try expError(UnexpectedOperator, "a & & b", &ctx);
+	try expError(UnexpectedOperator, "a << b", &ctx);
+	try expError(UnexpectedOperator, "a < < b", &ctx);
+	try expError(UnexpectedOperator, "a >> b", &ctx);
+	try expError(UnexpectedOperator, "a > > b", &ctx);
 	try expError(UnexpectedOperator, "a <> b", &ctx);
+	try expError(UnexpectedOperator, "a < > b", &ctx);
+	try expError(UnexpectedOperator, "a <=> b", &ctx);
+	try expError(UnexpectedOperator, "a => b", &ctx);
 	try expError(UnexpectedOperator, "1 < 2 < 3 <", &ctx);
+	try expError(UnexpectedOperator, "< 1", &ctx);
 
 	const Empty = ParseError.Empty;
 	try expError(Empty, "", &ctx);
@@ -289,13 +308,19 @@ test parse {
 
 	const UnexpectedExpression = ParseError.UnexpectedExpression;
 	try expError(UnexpectedExpression, "a b", &ctx);
+	try expError(UnexpectedExpression, "a (b)", &ctx);
+	try expError(UnexpectedExpression, "a (b", &ctx);
 	try expError(UnexpectedExpression, "true true", &ctx);
 	try expError(UnexpectedExpression, "a()", &ctx);
+	try expError(UnexpectedExpression, "a + b", &ctx);
 	try expError(UnexpectedExpression, "a - b", &ctx);
+	try expError(UnexpectedExpression, "a +- b", &ctx);
 	try expError(UnexpectedExpression, "(a | b) = (c & d | (e + f))", &ctx);
 
 	const UnexpectedRparen = ParseError.UnexpectedRparen;
 	try expError(UnexpectedRparen, ")", &ctx);
+	try expError(UnexpectedRparen, "a)", &ctx);
+	try expError(UnexpectedRparen, "a) b", &ctx);
 	try expError(UnexpectedRparen, "())", &ctx);
 	try expError(UnexpectedRparen, "a | b  )", &ctx);
 
@@ -316,23 +341,35 @@ test parse {
 	const UnrepresentableNumber = ParseError.UnrepresentableNumber;
 	const bits: u32 = @typeInfo(MacroInt).int.bits;
 	const LargerInt = @Int(.signed, bits +| 1);
-	const largest = std.math.maxInt(LargerInt);
-	const smallest = std.math.minInt(LargerInt);
+
+	const largest = @as(LargerInt, std.math.maxInt(MacroInt) + 1);
+	const smallest = @as(LargerInt, std.math.minInt(MacroInt) - 1);
 	const largest_str = std.fmt.allocPrint(gpa, "{d}", .{largest});
 	const smallest_str = std.fmt.allocPrint(gpa, "{d}", .{smallest});
+	const largest_largest = std.math.maxInt(LargerInt);
+	const smallest_smallest = std.math.minInt(LargerInt);
+	const largest_largest_str = std.fmt.allocPrint(gpa, "{d}", .{largest_largest});
+	const smallest_smallest_str = std.fmt.allocPrint(gpa, "{d}", .{smallest_smallest});
+	defer {
+		gpa.free(largest_str);
+		gpa.free(smallest_str);
+		gpa.free(largest_largest_str);
+		gpa.free(smallest_smallest_str);
+	}
+
 	try expError(UnrepresentableNumber, largest_str, &ctx);
 	try expError(UnrepresentableNumber, smallest_str, &ctx);
-	gpa.free(largest_str);
-	gpa.free(smallest_str);
+	try expError(UnrepresentableNumber, largest_largest_str, &ctx);
+	try expError(UnrepresentableNumber, smallest_smallest_str, &ctx);
 }
 
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
-	if (a.trimW(expr).len == 0) return ParseError.Empty;
+	if (a.trimWStart(expr).len == 0) return ParseError.Empty;
 
 	var it = ParseIterator.init(expr, "&|");
 	var result: MacroInt, var matched: u8 = result: {
-		const next: ParseIterator.Next = (try it.next()).?;
-		break :result .{try parseCmp(next.item, ctx), next.matched};
+		const nx: ParseIterator.Next = (try it.next()).?;
+		break :result .{try parseCmp(nx.item, ctx), nx.matched};
 	};
 
 	while (try it.next()) |next| {
@@ -375,7 +412,8 @@ fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	return 1;
 }
 
-/// TODO COMMENT
+/// Given context `ctx`, evaluates `term` to a numeric value.
+/// On error, returns one of the values in `TermValueError`.
 fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 	if (term[0] == '(') {
 		const parens_unwrapped: []const u8 = unwrapParens(term);
@@ -383,7 +421,7 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 	}
 
 	const trim_nots = std.mem.trimStart(u8, term, "!");
-	const negate: bool = (term.len - trim_nots.len) & 1 == 1;
+	const negate: bool = (term.len - trim_nots.len) % 2 == 1;
 	const lit = std.mem.trim(u8, trim_nots, " \t");
 
 	const value: MacroInt = std.fmt.parseInt(MacroInt, lit, 10) catch |e| value: {
@@ -415,82 +453,21 @@ fn validateLiteral(buf: []const u8) ValidateLiteralError!void {
 /// Does not log.
 fn findCloseParen(buf: []const u8) error{UnclosedParenthesis}!usize {
 	std.debug.assert(buf[0] == '(');
-	var result: usize = 1;
 	var scope: usize = 1;
-	while (result < buf.len) : (result += 1) switch (buf[result]) {
+	for (1..buf.len) |i| switch (buf[i]) {
 		'(' => scope += 1,
 		')' => {
 			scope -= 1;
-			if (scope == 0) return result;
+			if (scope == 0) return i;
 		},
 		else => continue
 	};
 	return error.UnclosedParenthesis;
 }
 
-/// Assumes that `input` is enclosed in parentheses.
+/// Assumes that `buf` is enclosed in parentheses.
 /// Returns slice of it with parens removed and whitespace of remainder trimmed.
 fn unwrapParens(buf: []const u8) []const u8 {
 	const end: usize = findCloseParen(buf) catch unreachable;
 	return std.mem.trim(u8, buf[1..end], " \t");
 }
-
-// TODO TEST
-// a < b < c
-// a<b<c
-// TEST all ParseErrors
-
-// TODO TEST invalid
-// a &
-// a |
-// a <
-// & a
-// | a
-// < a
-// == a
-// a == b
-// a =
-// a !
-// a != b
-// a ! b
-// ! a
-// (a
-// a)
-// a (b)
-// a (b
-// a) b
-// a + b
-// a +- b
-// a &| b
-// a & & b
-// a << b
-// a < < b
-// a >> b
-// a > > b
-// a <> b
-// a < > b
-// a <=> b
-// a => b
-
-// TODO TEST unsure
-// a<b
-
-// TODO ADD test for \t characters
-// TODO ADD test for too much whitespace
-// TODO ADD test for mixed whitespace
-// TODO TEST these scenarios are errhandled:
-//   "Expected expression, got '('!", .{});
-//   "Unexpected ')' without opening bracket!", .{});
-//   "Expected expression, got ')'!", .{});
-//   "Invalid character '-'!", .{});
-//   "Expected operator, got number!", .{});
-//   "Expected operator, got '_'!", .{});
-//   "Expected expression, got operator '{c}'!",
-//   "Expected expression, got comparison operator '{c}'!",
-//   "Expected operator, got '!'!", .{});
-//   "Unexpected '!' in number!", .{});
-//   "Unexpected character '{c}' in number!",
-//   "Expected operator, got '{s}'!",
-//   "Unclosed parenthesis!", .{});
-//   "Expected expression at the end!", .{});
-// TODO FINAL CHECK is AND weaker than OR?

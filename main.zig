@@ -7,10 +7,13 @@ const Context = @import("Context.zig");
 const File = std.Io.File;
 const MacroInt = Context.MacroInt;
 
+/// State map for what the argument parsing algorithm expects the current argument to be
+const FlagState = enum(u8) {none, output, prefix, define};
+
 const help_text =
 	\\m5 - a simple conditional line processor
 	\\by Sergey Lavrent (https://github.com/hiimsergey/m5)
-	\\v0.4.1   GPL-3.0 license
+	\\v0.4.2   GPL-3.0 license
 	\\
 	\\Usage: m5 [<options>] <input>
 	\\
@@ -18,11 +21,11 @@ const help_text =
 	\\  --help               print this message
 	\\  --safe               exit with error on encountering undefined macro
 	\\
-	\\  -o:<file>            write result into file
+	\\  -o <file>            write result into file
 	\\                         if not given, write to stdout
-	\\  -p:<text>            set string marking beginning of m5 directive lines
+	\\  -p <text>            set string marking beginning of m5 directive lines
 	\\                         must be given
-	\\  -d:<key>[=<number>]  define macro with value
+	\\  -d <key>[=<number>]  define macro with value
 	\\                         if value not given, default is 1
 	\\
 ;
@@ -88,16 +91,43 @@ fn realMain(init: Init) error{User, System}!void {
 	};
 	const cwd = std.Io.Dir.cwd();
 
-	var got_input = false;
-	var got_output = false;
+	var state = FlagState.none;
 
 	while (args.next()) |arg| {
+		switch (state) {
+			.none => {},
+			.output => {
+				ctx.output = cwd.createFile(io, arg, .{}) catch |e| {
+					log.openError(e, arg);
+					return switch (e) {
+						File.OpenError.FileNotFound,
+						File.OpenError.IsDir,
+						File.OpenError.AccessDenied => error.User,
+						else => error.System
+					};
+				};
+			},
+			.prefix => {
+				if (arg.len > ctx.prefix_buf.len) {
+					log.err(
+						"Prefix must be at most {d} characters (bytes) long!",
+						.{ctx.prefix_buf.len});
+					return error.User;
+				}
+				@memcpy(ctx.prefix_buf[0..arg.len], arg);
+				ctx.prefix_len = @intCast(arg.len);
+			},
+			.define => {
+				const key: []const u8, const value: MacroInt = try readDefinition(arg);
+				ctx.macros.put(key, value) catch return error.System;
+			}
+		}
+
 		if (arg[0] != '-') {
 			ctx.input = cwd.openFile(io, arg, .{ .mode = .read_only }) catch |e| {
 				log.openError(e, arg);
 				return error.User;
 			};
-			got_input = true;
 		}
 		else if (std.mem.eql(u8, arg[1..], "-help")) {
 			File.stdout().writeStreamingAll(io, help_text) catch {};
@@ -105,44 +135,30 @@ fn realMain(init: Init) error{User, System}!void {
 		}
 		// When encountering undefined macros, exit with error
 		else if (std.mem.eql(u8, arg[1..], "-safe")) {
-			// Shoutout to @MrMineDe for forcing me to implement this feature.
+			// Shoutout to @MrMineDe for forcing me to implement this feature
 			ctx.safe = true;
 		}
-		else if (a.startsWith(arg[1..], "o:")) {
-			const output_path = arg["-o:".len..];
-			ctx.output = cwd.createFile(io, output_path, .{}) catch |e| {
-				log.openError(e, arg);
-				return switch (e) {
-					File.OpenError.FileNotFound,
-					File.OpenError.IsDir,
-					File.OpenError.AccessDenied => error.User,
-					else => error.System
-				};
-			};
-			got_output = true;
-		}
-		else if (a.startsWith(arg[1..], "p:")) {
-			const prefix = arg["-p:".len..];
-			if (prefix.len > ctx.prefix_buf.len) {
-				log.err(
-					"Prefix must be at most {d} characters (bytes) long!",
-					.{ctx.prefix_buf.len});
-				return error.User;
-			}
-			@memcpy(ctx.prefix_buf[0..prefix.len], prefix);
-			ctx.prefix_len = @intCast(prefix.len);
-		}
-		else if (a.startsWith(arg[1..], "d:")) {
-			const key: []const u8, const value: MacroInt = try readDefinition(arg);
-			ctx.macros.put(key, value) catch return error.System;
-		}
+		else if (a.eql(arg, "-o")) { state = .output; continue; }
+		else if (a.eql(arg, "-p")) { state = .prefix; continue; }
+		else if (a.eql(arg, "-d")) { state = .define; continue; }
 		else {
 			log.errWithHelp("Invalid flag '{s}'!", .{arg});
 			return error.User;
 		}
 	}
 
-	if (!got_input) {
+	errhandle_flag: {
+		const flag = switch (state) {
+			.none => break :errhandle_flag,
+			.output => "-o",
+			.prefix => "-p",
+			.define => "-d"
+		};
+		log.errWithHelp("Flag '{s}' expects argument!", .{flag});
+		return error.User;
+	}
+
+	if (ctx.input == null) {
 		if (!input_from_pipe) {
 			log.errWithHelp(
 				"Input must be given as a positional argument or through piping!",
@@ -160,7 +176,7 @@ fn realMain(init: Init) error{User, System}!void {
 	}
 
 	// If no -o flag given, print to stdout.
-	if (!got_output) ctx.output = File.stdout();
+	ctx.output = ctx.output orelse File.stdout();
 
 	// This is where the fun begins!
 	return try ctx.run(gpa, io);
@@ -168,14 +184,12 @@ fn realMain(init: Init) error{User, System}!void {
 
 /// Logs on error.
 fn readDefinition(flag: []const u8) error{User}!struct {[]const u8, MacroInt} {
-	const definition = flag["-d:".len..];
-
 	const key: []const u8, const value: MacroInt = kv: {
-		const eq_index = std.mem.indexOfScalar(u8, definition, '=') orelse
-			break :kv .{definition, 1};
+		const eq_index = std.mem.findScalar(u8, flag, '=') orelse
+			break :kv .{flag, 1};
 
-		const key = definition[0..eq_index];
-		const value_buf: []const u8 = a.trimWEnd(definition[eq_index + 1..]);
+		const key = flag[0..eq_index];
+		const value_buf: []const u8 = a.trimWEnd(flag[eq_index + 1..]);
 		const value = std.fmt.parseInt(MacroInt, value_buf, 10) catch |e| {
 			switch (e) {
 				error.Overflow => log.err(

@@ -71,9 +71,43 @@ test "normal files" {
 	);
 
 	try expectCommand("{s} {s}", 0, "");
-	try expectCommand("{s} {s} -p:m5", 0, "");
-	try expectCommand("{s} {s} -d:alice", 0, "hi alice\n");
-	try expectCommand("{s} -d:alice {s}", 0, "hi alice\n");
+	try expectCommand("{s} {s} -p m5", 0, "");
+	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
+}
+
+test "awkward space after prefix" {
+	try openTestFile();
+	defer closeTestFile();
+
+	try setTestFile(
+		\\m5                              if alice
+		\\hi alice
+		\\m5 end
+		\\
+	);
+
+	try expectCommand("{s} {s}", 0, "");
+	try expectCommand("{s} {s} -p m5", 0, "");
+	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
+}
+
+test "no space after prefix" {
+	try openTestFile();
+	defer closeTestFile();
+
+	try setTestFile(
+		\\m5if alice
+		\\hi alice
+		\\m5 end
+		\\
+	);
+
+	try expectCommand("{s} {s}", 1, undefined);
+	try expectCommand("{s} {s} -p m5", 1, undefined);
+	try expectCommand("{s} {s} -d alice", 1, undefined);
+	try expectCommand("{s} -d alice {s}", 1, undefined);
 }
 
 test "files without trailing newline" {
@@ -87,9 +121,9 @@ test "files without trailing newline" {
 	);
 
 	try expectCommand("{s} {s}", 0, "");
-	try expectCommand("{s} {s} -p:m5", 0, "");
-	try expectCommand("{s} {s} -d:alice", 0, "hi alice\n");
-	try expectCommand("{s} -d:alice {s}", 0, "hi alice\n");
+	try expectCommand("{s} {s} -p m5", 0, "");
+	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
 }
 
 test "invalid if-block scoping" {
@@ -104,11 +138,7 @@ test "invalid if-block scoping" {
 	);
 
 	try expectCommand("{s} {s}", 1, undefined);
-
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(1, "");
+	try expectCommand("{s} -p m5 {s}", 1, undefined);
 }
 
 test "else keyword - normal else" {
@@ -123,10 +153,7 @@ test "else keyword - normal else" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(0, "baz buzz\n");
+	try expectCommand("{s} -p m5 {s}", 0, "baz buzz\n");
 }
 
 test "else keyword - normal if" {
@@ -141,10 +168,7 @@ test "else keyword - normal if" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dalice", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(0, "foo bar\n");
+	try expectCommand("{s} -p m5 -d alice {s}", 0, "foo bar\n");
 }
 
 test "else keyword - elsebob if" {
@@ -159,10 +183,7 @@ test "else keyword - elsebob if" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dalice", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice {s}", 1, undefined);
 }
 
 test "else keyword - elsebob else" {
@@ -177,10 +198,7 @@ test "else keyword - elsebob else" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dbob", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d bob {s}", 1, undefined);
 }
 
 test "else keyword - else bob else" {
@@ -195,10 +213,7 @@ test "else keyword - else bob else" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dbob", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d bob {s}", 1, undefined);
 }
 
 test "else keyword - else if bob else" {
@@ -213,10 +228,7 @@ test "else keyword - else if bob else" {
 		\\m5 end
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dbob", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(0, "baz buzz\n");
+	try expectCommand("{s} -p m5 -d bob {s}", 0, "baz buzz\n");
 }
 
 test "nested if-blocks - Correct" {
@@ -232,11 +244,7 @@ test "nested if-blocks - Correct" {
 		\\
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(0, "hi alice and bob\n");
-
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 0, "hi alice and bob\n");
 }
 
 test "nested if-blocks - missing end" {
@@ -251,10 +259,7 @@ test "nested if-blocks - missing end" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - missing if" {
@@ -267,10 +272,7 @@ test "nested if-blocks - missing if" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - too much end" {
@@ -287,10 +289,7 @@ test "nested if-blocks - too much end" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - if and end at wrong pos 1" {
@@ -306,10 +305,7 @@ test "nested if-blocks - if and end at wrong pos 1" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - if and end at wrong pos 2" {
@@ -325,10 +321,7 @@ test "nested if-blocks - if and end at wrong pos 2" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - if and end at wrong pos 3" {
@@ -344,10 +337,7 @@ test "nested if-blocks - if and end at wrong pos 3" {
 		\\
 	);
 
-	// TODO
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", "-Dbob", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(1, "");
+	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test {
@@ -361,44 +351,13 @@ test {
 		\\
 	);
 
-	// TODO
-	// var c0 = try Command.init(&.{m5, "-p", "m5", test_file_path});
-	// defer c0.deinit();
-	// try c0.expectResult(0, "");
-	//
-	// var c1 = try Command.init(&.{m5, "-p", "m5", "-Dalice", test_file_path});
-	// defer c1.deinit();
-	// try c1.expectResult(0, "hi alice\n");
-	//
-	// var c2 = try Command.init(&.{m5, "-p", "m5", test_file_path, "-Dalice"});
-	// defer c2.deinit();
-	// try c2.expectResult(0, "hi alice\n");
+	try expectCommand("{s} -p m5 {s}", 0, "");
+	try expectCommand("{s} -p m5 -d alice {s}", 0, "hi alice\n");
+	try expectCommand("{s} -p m5 {s} -d alice", 0, "hi alice\n");
 }
 
 // TODO PLAN new test structure
-// condition parsing
-//     parsing variables
-//     parsing numbers
-//         with _
-//         with -
-//         error on leading +
-//         misplaced (
-//         unopened )
-//         misplaced )
-//         misplaced -
-//         number instead of operator
-//         letter amidst number
-//         ! amidst number
-//         char instead of operator
-//         _ instead of operator
-//         operator instead of expression
-//         cmp operator instead of expression
-//         ! instead of operator
-//         random character
-//         unclosed parenthesis
-//         expecting expression at end
 // line parsing
-//     nested m5 lines
 //     invalid keyword
 //     else without if
 //     end without if

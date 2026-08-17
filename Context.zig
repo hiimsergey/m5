@@ -12,8 +12,8 @@ const Self = @This();
 const max_prefix_len = 64;
 
 safe: bool = false,
-output: File = undefined,
-input: File = undefined,
+output: ?File = null,
+input: ?File = null,
 prefix_buf: [max_prefix_len]u8 = undefined,
 prefix_len: std.math.IntFittingRange(0, max_prefix_len - 1) = 0,
 macros: MacroMap,
@@ -47,18 +47,18 @@ pub fn init(gpa: Allocator) Self {
 }
 
 pub fn deinit(self: *Self, io: Io) void {
-	self.output.close(io);
-	self.input.close(io);
+	if (self.output) |file| file.close(io);
+	if (self.input) |file| file.close(io);
 	self.macros.deinit();
 }
 
 pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 	var reader_buf: [1024]u8 = undefined;
-	var reader_wrapper = self.input.reader(io, &reader_buf);
+	var reader_wrapper = self.input.?.reader(io, &reader_buf);
 	const reader = &reader_wrapper.interface;
 
 	var writer_buf: [1024]u8 = undefined;
-	var writer_wrapper = self.output.writer(io, &writer_buf);
+	var writer_wrapper = self.output.?.writer(io, &writer_buf);
 	const writer = &writer_wrapper.interface;
 
 	var allocating = Io.Writer.Allocating.init(gpa);
@@ -96,7 +96,6 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 				linenr, "Expected keyword, found end of line!", .{});
 			return error.User;
 		};
-		// TODO TEST "prefix               if foo"
 		const keyword_tag: Keyword = keyword_map.get(keyword) orelse {
 			log.errWithLineNr(linenr, "Invalid keyword '{s}'!", .{keyword});
 			return error.User;
@@ -172,5 +171,3 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 
 	writer.flush() catch return error.System;
 }
-
-// TODO ERRHANDLE scope becomes -1

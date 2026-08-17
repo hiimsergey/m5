@@ -41,10 +41,10 @@ pub fn errWithLineNr(linenr: usize, comptime fmt: []const u8, args: anytype) voi
 /// Logs on failed file opening.
 pub fn openError(e: OpenError, arg: []const u8) void {
 	switch (e) {
-		OpenError.FileNotFound => err("Input '{s}' does not exist!", .{arg}),
+		OpenError.FileNotFound => err("File '{s}' does not exist!", .{arg}),
 		OpenError.AccessDenied =>
-			err("Permission to open input '{s}' denied!", .{arg}),
-		OpenError.IsDir => err("Input '{s}' is not a file but a directory!", .{arg}),
-		else => err("Failed to open input '{s}'!", .{arg})
+			err("Permission to open file '{s}' denied!", .{arg}),
+		OpenError.IsDir => err("'{s}' is not a file but a directory!", .{arg}),
+		else => err("Failed to open file '{s}'!", .{arg})
 	}
 }
