@@ -13,7 +13,7 @@ const FlagState = enum(u8) {none, output, prefix, define};
 const help_text =
 	\\m5 - a simple conditional line processor
 	\\by Sergey Lavrent (https://github.com/hiimsergey/m5)
-	\\v0.4.2   GPL-3.0 license
+	\\v0.5.0   GPL-3.0 license
 	\\
 	\\Usage: m5 [<options>] <input>
 	\\

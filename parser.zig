@@ -6,6 +6,8 @@ const CompareOperator = std.math.CompareOperator;
 const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
 
+const assert = std.debug.assert;
+
 const NextAdjustedError = error{
 	DoubleEquals,
 	UnclosedParenthesis,
@@ -69,7 +71,7 @@ const ParseIterator = struct {
 	/// forward and alters the upcoming string to determine the correct comparison
 	/// operator.
 	fn nextAdjusted(self: *ParseIterator) NextAdjustedError!struct {[]const u8, ?CompareOperator} {
-		std.debug.assert(a.eql(self.tokens, "<>="));
+		assert(a.eql(self.tokens, "<>="));
 
 		const nx: ParseIterator.Next = (try self.next()).?;
 		if (nx.item.len == 0) return NextAdjustedError.UnexpectedOperator;
@@ -156,17 +158,17 @@ test parse {
 	const gpa = std.testing.gpa;
 	const io = std.testing.io;
 
-	const expTrue = struct {
+	const expectTruthy = struct {
 		fn expTrue(expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectEqual(true, parse(expr, 1, ctx));
 		}
 	}.expTrue;
-	const expFalse = struct {
+	const expectFalsy = struct {
 		fn expFalse(expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectEqual(false, parse(expr, 1, ctx));
 		}
 	}.expFalse;
-	const expError = struct {
+	const expectError = struct {
 		fn expError(e: ParseError, expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectError(e, parse(expr, 1, ctx));
 		}
@@ -181,159 +183,159 @@ test parse {
 	try ctx.macros.put("ft", 42);
 	try ctx.macros.put("верно", 1);
 
-	try expTrue("1", &ctx);
-	try expTrue("42", &ctx);
-	try expTrue("!0", &ctx);
-	try expTrue("-1", &ctx);
-	try expTrue("true", &ctx);
-	try expTrue("верно", &ctx);
-	try expTrue("(  true )", &ctx);
-	try expTrue("(((true)))", &ctx);
-	try expTrue("( ( true ) )", &ctx);
-	try expTrue("( 27 )", &ctx);
-	try expTrue("true & true", &ctx);
-	try expTrue("true&true", &ctx);
-	try expTrue("true = true", &ctx);
-	try expTrue("true=true", &ctx);
-	try expTrue("!false", &ctx);
-	try expTrue("true | true", &ctx);
-	try expTrue("true | false", &ctx);
-	try expTrue("false | true", &ctx);
-	try expTrue("false|true", &ctx);
-	try expTrue("false & true | true", &ctx);
-	try expTrue("true > false", &ctx);
-	try expTrue("true>false", &ctx);
-	try expTrue("true      >   false", &ctx);
-	try expTrue("true >= false", &ctx);
-	try expTrue("true>=false", &ctx);
-	try expTrue("true      >=   false", &ctx);
-	try expTrue("false <= true", &ctx);
-	try expTrue("false<=true", &ctx);
-	try expTrue("false      <=   true", &ctx);
-	try expTrue("ft", &ctx);
-	try expTrue("ft = 42", &ctx);
-	try expTrue("ft != 0", &ctx);
-	try expTrue("ft > 0", &ctx);
-	try expTrue("ft >= 0", &ctx);
-	try expTrue("ft < 43", &ctx);
-	try expTrue("ft <= 43", &ctx);
-	try expTrue("ft > true", &ctx);
-	try expTrue("(27) != (1)", &ctx);
-	try expTrue("(27) > (1)", &ctx);
-	try expTrue("1 < 2 < 3", &ctx);
-	try expTrue("(true = true)", &ctx);
-	try expTrue("(true = true) = (false = false)", &ctx);
-	try expTrue("(true = true) = (!false = !false)", &ctx);
-	try expTrue("(true = !false) = (!false = true)", &ctx);
-	try expTrue("(true | false) = 1", &ctx);
-	try expTrue("(true > b) | (c & d)", &ctx);
-	try expTrue("1\t<\t2\t<\t3", &ctx);
-	try expTrue("1\t< 2\t< 3", &ctx);
+	try expectTruthy("1", &ctx);
+	try expectTruthy("42", &ctx);
+	try expectTruthy("!0", &ctx);
+	try expectTruthy("-1", &ctx);
+	try expectTruthy("true", &ctx);
+	try expectTruthy("верно", &ctx);
+	try expectTruthy("(  true )", &ctx);
+	try expectTruthy("(((true)))", &ctx);
+	try expectTruthy("( ( true ) )", &ctx);
+	try expectTruthy("( 27 )", &ctx);
+	try expectTruthy("true & true", &ctx);
+	try expectTruthy("true&true", &ctx);
+	try expectTruthy("true = true", &ctx);
+	try expectTruthy("true=true", &ctx);
+	try expectTruthy("!false", &ctx);
+	try expectTruthy("true | true", &ctx);
+	try expectTruthy("true | false", &ctx);
+	try expectTruthy("false | true", &ctx);
+	try expectTruthy("false|true", &ctx);
+	try expectTruthy("false & true | true", &ctx);
+	try expectTruthy("true > false", &ctx);
+	try expectTruthy("true>false", &ctx);
+	try expectTruthy("true      >   false", &ctx);
+	try expectTruthy("true >= false", &ctx);
+	try expectTruthy("true>=false", &ctx);
+	try expectTruthy("true      >=   false", &ctx);
+	try expectTruthy("false <= true", &ctx);
+	try expectTruthy("false<=true", &ctx);
+	try expectTruthy("false      <=   true", &ctx);
+	try expectTruthy("ft", &ctx);
+	try expectTruthy("ft = 42", &ctx);
+	try expectTruthy("ft != 0", &ctx);
+	try expectTruthy("ft > 0", &ctx);
+	try expectTruthy("ft >= 0", &ctx);
+	try expectTruthy("ft < 43", &ctx);
+	try expectTruthy("ft <= 43", &ctx);
+	try expectTruthy("ft > true", &ctx);
+	try expectTruthy("(27) != (1)", &ctx);
+	try expectTruthy("(27) > (1)", &ctx);
+	try expectTruthy("1 < 2 < 3", &ctx);
+	try expectTruthy("(true = true)", &ctx);
+	try expectTruthy("(true = true) = (false = false)", &ctx);
+	try expectTruthy("(true = true) = (!false = !false)", &ctx);
+	try expectTruthy("(true = !false) = (!false = true)", &ctx);
+	try expectTruthy("(true | false) = 1", &ctx);
+	try expectTruthy("(true > b) | (c & d)", &ctx);
+	try expectTruthy("1\t<\t2\t<\t3", &ctx);
+	try expectTruthy("1\t< 2\t< 3", &ctx);
 
-	try expFalse("0", &ctx);
-	try expFalse("-0", &ctx);
-	try expFalse("!1", &ctx);
-	try expFalse("!ft", &ctx);
-	try expFalse("false", &ctx);
-	try expFalse("(false)", &ctx);
-	try expFalse("неверно");
-	try expFalse("( 0 )", &ctx);
-	try expFalse("( false )", &ctx);
-	try expFalse("false | false", &ctx);
-	try expFalse("false & false", &ctx);
-	try expFalse("false < false", &ctx);
-	try expFalse("false > false", &ctx);
-	try expFalse("1<3<2", &ctx);
-	try expFalse("1<3<2", &ctx);
-	try expFalse("false | false & false", &ctx);
-	try expFalse("false & (true | true)", &ctx);
-	try expFalse("a <! b", &ctx);
-	try expFalse("5 > 2 & 1 & 0", &ctx);
+	try expectFalsy("0", &ctx);
+	try expectFalsy("-0", &ctx);
+	try expectFalsy("!1", &ctx);
+	try expectFalsy("!ft", &ctx);
+	try expectFalsy("false", &ctx);
+	try expectFalsy("(false)", &ctx);
+	try expectFalsy("неверно");
+	try expectFalsy("( 0 )", &ctx);
+	try expectFalsy("( false )", &ctx);
+	try expectFalsy("false | false", &ctx);
+	try expectFalsy("false & false", &ctx);
+	try expectFalsy("false < false", &ctx);
+	try expectFalsy("false > false", &ctx);
+	try expectFalsy("1<3<2", &ctx);
+	try expectFalsy("1<3<2", &ctx);
+	try expectFalsy("false | false & false", &ctx);
+	try expectFalsy("false & (true | true)", &ctx);
+	try expectFalsy("a <! b", &ctx);
+	try expectFalsy("5 > 2 & 1 & 0", &ctx);
 
 	const DoubleEquals = ParseError.DoubleEquals;
-	try expError(DoubleEquals, "a == b", &ctx);
-	try expError(DoubleEquals, "a==b", &ctx);
-	try expError(DoubleEquals, "a ==b", &ctx);
-	try expError(DoubleEquals, "a== b", &ctx);
-	try expError(DoubleEquals, "a   ==       b", &ctx);
-	try expError(DoubleEquals, "(a | b) == (c & d | (e + f))", &ctx);
+	try expectError(DoubleEquals, "a == b", &ctx);
+	try expectError(DoubleEquals, "a==b", &ctx);
+	try expectError(DoubleEquals, "a ==b", &ctx);
+	try expectError(DoubleEquals, "a== b", &ctx);
+	try expectError(DoubleEquals, "a   ==       b", &ctx);
+	try expectError(DoubleEquals, "(a | b) == (c & d | (e + f))", &ctx);
 
 	const UnclosedParenthesis = ParseError.UnclosedParenthesis;
-	try expError(UnclosedParenthesis, "(a", &ctx);
-	try expError(UnclosedParenthesis, "(ft != true", &ctx);
-	try expError(UnclosedParenthesis, "(1 = true) = false)", &ctx);
-	try expError(UnclosedParenthesis, "(((true))", &ctx);
+	try expectError(UnclosedParenthesis, "(a", &ctx);
+	try expectError(UnclosedParenthesis, "(ft != true", &ctx);
+	try expectError(UnclosedParenthesis, "(1 = true) = false)", &ctx);
+	try expectError(UnclosedParenthesis, "(((true))", &ctx);
 
 	const UnexpectedBangOperator = ParseError.UnexpectedBangOperator;
-	try expError(UnexpectedBangOperator, "a!", &ctx);
-	try expError(UnexpectedBangOperator, "a!b", &ctx);
-	try expError(UnexpectedBangOperator, "a ! b", &ctx);
-	try expError(UnexpectedBangOperator, "a|!b", &ctx);
-	try expError(UnexpectedBangOperator, "a|!|b", &ctx);
-	try expError(UnexpectedBangOperator, "a !! b", &ctx);
+	try expectError(UnexpectedBangOperator, "a!", &ctx);
+	try expectError(UnexpectedBangOperator, "a!b", &ctx);
+	try expectError(UnexpectedBangOperator, "a ! b", &ctx);
+	try expectError(UnexpectedBangOperator, "a|!b", &ctx);
+	try expectError(UnexpectedBangOperator, "a|!|b", &ctx);
+	try expectError(UnexpectedBangOperator, "a !! b", &ctx);
 
 	const UnexpectedOperator = ParseError.UnexpectedOperator;
-	try expError(UnexpectedOperator, "true < = false", &ctx);
-	try expError(UnexpectedOperator, "& a", &ctx);
-	try expError(UnexpectedOperator, "a &", &ctx);
-	try expError(UnexpectedOperator, "a |", &ctx);
-	try expError(UnexpectedOperator, "& a", &ctx);
-	try expError(UnexpectedOperator, "| a", &ctx);
-	try expError(UnexpectedOperator, "a =", &ctx);
-	try expError(UnexpectedOperator, "= a", &ctx);
-	try expError(UnexpectedOperator, "a !=", &ctx);
-	try expError(UnexpectedOperator, "!= a", &ctx);
-	try expError(UnexpectedOperator, "a &| b", &ctx);
-	try expError(UnexpectedOperator, "a & & b", &ctx);
-	try expError(UnexpectedOperator, "a << b", &ctx);
-	try expError(UnexpectedOperator, "a < < b", &ctx);
-	try expError(UnexpectedOperator, "a >> b", &ctx);
-	try expError(UnexpectedOperator, "a > > b", &ctx);
-	try expError(UnexpectedOperator, "a <> b", &ctx);
-	try expError(UnexpectedOperator, "a < > b", &ctx);
-	try expError(UnexpectedOperator, "a <=> b", &ctx);
-	try expError(UnexpectedOperator, "a => b", &ctx);
-	try expError(UnexpectedOperator, "1 < 2 < 3 <", &ctx);
-	try expError(UnexpectedOperator, "< 1", &ctx);
+	try expectError(UnexpectedOperator, "true < = false", &ctx);
+	try expectError(UnexpectedOperator, "& a", &ctx);
+	try expectError(UnexpectedOperator, "a &", &ctx);
+	try expectError(UnexpectedOperator, "a |", &ctx);
+	try expectError(UnexpectedOperator, "& a", &ctx);
+	try expectError(UnexpectedOperator, "| a", &ctx);
+	try expectError(UnexpectedOperator, "a =", &ctx);
+	try expectError(UnexpectedOperator, "= a", &ctx);
+	try expectError(UnexpectedOperator, "a !=", &ctx);
+	try expectError(UnexpectedOperator, "!= a", &ctx);
+	try expectError(UnexpectedOperator, "a &| b", &ctx);
+	try expectError(UnexpectedOperator, "a & & b", &ctx);
+	try expectError(UnexpectedOperator, "a << b", &ctx);
+	try expectError(UnexpectedOperator, "a < < b", &ctx);
+	try expectError(UnexpectedOperator, "a >> b", &ctx);
+	try expectError(UnexpectedOperator, "a > > b", &ctx);
+	try expectError(UnexpectedOperator, "a <> b", &ctx);
+	try expectError(UnexpectedOperator, "a < > b", &ctx);
+	try expectError(UnexpectedOperator, "a <=> b", &ctx);
+	try expectError(UnexpectedOperator, "a => b", &ctx);
+	try expectError(UnexpectedOperator, "1 < 2 < 3 <", &ctx);
+	try expectError(UnexpectedOperator, "< 1", &ctx);
 
 	const Empty = ParseError.Empty;
-	try expError(Empty, "", &ctx);
-	try expError(Empty, " ", &ctx);
-	try expError(Empty, "       ", &ctx);
-	try expError(Empty, "(  )", &ctx);
-	try expError(Empty, "( () )", &ctx);
-	try expError(Empty, "((((()))))", &ctx);
-	try expError(Empty, "() ()", &ctx);
-	try expError(Empty, "()()()", &ctx);
+	try expectError(Empty, "", &ctx);
+	try expectError(Empty, " ", &ctx);
+	try expectError(Empty, "       ", &ctx);
+	try expectError(Empty, "(  )", &ctx);
+	try expectError(Empty, "( () )", &ctx);
+	try expectError(Empty, "((((()))))", &ctx);
+	try expectError(Empty, "() ()", &ctx);
+	try expectError(Empty, "()()()", &ctx);
 
 	const UnexpectedExpression = ParseError.UnexpectedExpression;
-	try expError(UnexpectedExpression, "a b", &ctx);
-	try expError(UnexpectedExpression, "a (b)", &ctx);
-	try expError(UnexpectedExpression, "a (b", &ctx);
-	try expError(UnexpectedExpression, "true true", &ctx);
-	try expError(UnexpectedExpression, "a()", &ctx);
-	try expError(UnexpectedExpression, "a + b", &ctx);
-	try expError(UnexpectedExpression, "a - b", &ctx);
-	try expError(UnexpectedExpression, "a +- b", &ctx);
-	try expError(UnexpectedExpression, "(a | b) = (c & d | (e + f))", &ctx);
+	try expectError(UnexpectedExpression, "a b", &ctx);
+	try expectError(UnexpectedExpression, "a (b)", &ctx);
+	try expectError(UnexpectedExpression, "a (b", &ctx);
+	try expectError(UnexpectedExpression, "true true", &ctx);
+	try expectError(UnexpectedExpression, "a()", &ctx);
+	try expectError(UnexpectedExpression, "a + b", &ctx);
+	try expectError(UnexpectedExpression, "a - b", &ctx);
+	try expectError(UnexpectedExpression, "a +- b", &ctx);
+	try expectError(UnexpectedExpression, "(a | b) = (c & d | (e + f))", &ctx);
 
 	const UnexpectedRparen = ParseError.UnexpectedRparen;
-	try expError(UnexpectedRparen, ")", &ctx);
-	try expError(UnexpectedRparen, "a)", &ctx);
-	try expError(UnexpectedRparen, "a) b", &ctx);
-	try expError(UnexpectedRparen, "())", &ctx);
-	try expError(UnexpectedRparen, "a | b  )", &ctx);
+	try expectError(UnexpectedRparen, ")", &ctx);
+	try expectError(UnexpectedRparen, "a)", &ctx);
+	try expectError(UnexpectedRparen, "a) b", &ctx);
+	try expectError(UnexpectedRparen, "())", &ctx);
+	try expectError(UnexpectedRparen, "a | b  )", &ctx);
 
 	const UndefinedMacro = ParseError.UndefinedMacro;
 	ctx.safe = true;
 	_ = ctx.macros.remove("true");
 	_ = ctx.macros.remove("ft");
-	try expError(UndefinedMacro, "a", &ctx);
-	try expError(UndefinedMacro, "false", &ctx);
-	try expError(UndefinedMacro, "var0", &ctx);
-	try expError(UndefinedMacro, "var0", &ctx);
-	try expError(UndefinedMacro, "true", &ctx);
-	try expError(UndefinedMacro, "ft", &ctx);
+	try expectError(UndefinedMacro, "a", &ctx);
+	try expectError(UndefinedMacro, "false", &ctx);
+	try expectError(UndefinedMacro, "var0", &ctx);
+	try expectError(UndefinedMacro, "var0", &ctx);
+	try expectError(UndefinedMacro, "true", &ctx);
+	try expectError(UndefinedMacro, "ft", &ctx);
 	ctx.safe = false;
 	try ctx.macros.put("true", 1);
 	try ctx.macros.put("ft", 42);
@@ -357,10 +359,10 @@ test parse {
 		gpa.free(smallest_smallest_str);
 	}
 
-	try expError(UnrepresentableNumber, largest_str, &ctx);
-	try expError(UnrepresentableNumber, smallest_str, &ctx);
-	try expError(UnrepresentableNumber, largest_largest_str, &ctx);
-	try expError(UnrepresentableNumber, smallest_smallest_str, &ctx);
+	try expectError(UnrepresentableNumber, largest_str, &ctx);
+	try expectError(UnrepresentableNumber, smallest_str, &ctx);
+	try expectError(UnrepresentableNumber, largest_largest_str, &ctx);
+	try expectError(UnrepresentableNumber, smallest_smallest_str, &ctx);
 }
 
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
@@ -440,7 +442,7 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 
 /// Returns an error if supposed literal contains syntax error.
 fn validateLiteral(buf: []const u8) ValidateLiteralError!void {
-	std.debug.assert(buf.len > 0);
+	assert(buf.len > 0);
 	for (buf) |c| switch (c) {
 		' ', '(' => return ValidateLiteralError.UnexpectedExpression,
 		')' => return ValidateLiteralError.UnexpectedRparen,
@@ -452,7 +454,7 @@ fn validateLiteral(buf: []const u8) ValidateLiteralError!void {
 /// Returns `error.UnclosedParenthesis` if there is no closing parenthesis.
 /// Does not log.
 fn findCloseParen(buf: []const u8) error{UnclosedParenthesis}!usize {
-	std.debug.assert(buf[0] == '(');
+	assert(buf[0] == '(');
 	var scope: usize = 1;
 	for (1..buf.len) |i| switch (buf[i]) {
 		'(' => scope += 1,

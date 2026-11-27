@@ -35,10 +35,10 @@ const WriteState = enum(u8) {
 };
 
 const keyword_map = std.StaticStringMap(Keyword).initComptime(kvs: {
-	const fields = @typeInfo(Keyword).@"enum".fields;
-	var result: [fields.len]struct { []const u8, Keyword } = undefined;
-	for (fields, 0..) |field, i|
-		result[i] = .{ field.name, @as(Keyword, @enumFromInt(field.value)) };
+	const info = @typeInfo(Keyword).@"enum";
+	var result: [info.field_names.len]struct { []const u8, Keyword } = undefined;
+	for (info.field_names, info.field_values, 0..) |name, value, i|
+		result[i] = .{ name, @as(Keyword, @enumFromInt(value)) };
 	break :kvs result;
 });
 
