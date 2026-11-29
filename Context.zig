@@ -21,7 +21,7 @@ macros: MacroMap,
 pub const MacroInt = isize;
 pub const MacroMap = std.StringHashMap(MacroInt);
 
-const Keyword = enum(u8) {@"if", @"else", end};
+const Keyword = enum(u8) {@"if", @"else", end, rem};
 
 const WriteState = enum(u8) {
 	/// Just pass next line to output
@@ -155,7 +155,8 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 				scope -= 1;
 				if (ignored_scopes == 0) state = .write
 				else ignored_scopes -= 1;
-			}
+			},
+			.rem => continue
 		}
 	}
 

@@ -13,7 +13,7 @@ const FlagState = enum(u8) {none, output, prefix, define};
 const help_text =
 	\\m5 - a simple conditional line processor
 	\\by Sergey Lavrent (https://github.com/hiimsergey/m5)
-	\\v0.5.0   GPL-3.0 license
+	\\v0.6.0   GPL-3.0 license
 	\\
 	\\Usage: m5 [<options>] <input>
 	\\
@@ -94,33 +94,38 @@ fn realMain(init: Init) error{User, System}!void {
 	var state = FlagState.none;
 
 	while (args.next()) |arg| {
-		switch (state) {
-			.none => {},
-			.output => {
-				ctx.output = cwd.createFile(io, arg, .{}) catch |e| {
-					log.openError(e, arg);
-					return switch (e) {
-						File.OpenError.FileNotFound,
-						File.OpenError.IsDir,
-						File.OpenError.AccessDenied => error.User,
-						else => error.System
+		switch_state: {
+			switch (state) {
+				.none => break :switch_state,
+				.output => {
+					ctx.output = cwd.createFile(io, arg, .{}) catch |e| {
+						log.openError(e, arg);
+						return switch (e) {
+							File.OpenError.FileNotFound,
+							File.OpenError.IsDir,
+							File.OpenError.AccessDenied => error.User,
+							else => error.System
+						};
 					};
-				};
-			},
-			.prefix => {
-				if (arg.len > ctx.prefix_buf.len) {
-					log.err(
-						"Prefix must be at most {d} characters (bytes) long!",
-						.{ctx.prefix_buf.len});
-					return error.User;
+				},
+				.prefix => {
+					if (arg.len > ctx.prefix_buf.len) {
+						log.err(
+							"Prefix must be at most {d} characters (bytes) long!",
+							.{ctx.prefix_buf.len});
+						return error.User;
+					}
+					@memcpy(ctx.prefix_buf[0..arg.len], arg);
+					ctx.prefix_len = @intCast(arg.len);
+				},
+				.define => {
+					const key: []const u8, const value: MacroInt = try readDefinition(arg);
+					ctx.macros.put(key, value) catch return error.System;
 				}
-				@memcpy(ctx.prefix_buf[0..arg.len], arg);
-				ctx.prefix_len = @intCast(arg.len);
-			},
-			.define => {
-				const key: []const u8, const value: MacroInt = try readDefinition(arg);
-				ctx.macros.put(key, value) catch return error.System;
 			}
+
+			state = .none;
+			continue;
 		}
 
 		if (arg[0] != '-') {

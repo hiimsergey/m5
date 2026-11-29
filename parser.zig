@@ -158,27 +158,27 @@ test parse {
 	const gpa = std.testing.gpa;
 	const io = std.testing.io;
 
-	const expectTruthy = struct {
-		fn expTrue(expr: []const u8, ctx: *const Context) !void {
+	const fns = struct {
+		fn expectTruthy(expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectEqual(true, parse(expr, 1, ctx));
 		}
-	}.expTrue;
-	const expectFalsy = struct {
-		fn expFalse(expr: []const u8, ctx: *const Context) !void {
+		fn expectFalsy(expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectEqual(false, parse(expr, 1, ctx));
 		}
-	}.expFalse;
-	const expectError = struct {
-		fn expError(e: ParseError, expr: []const u8, ctx: *const Context) !void {
+		fn expectError(e: ParseError, expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectError(e, parse(expr, 1, ctx));
 		}
-	}.expError;
+	};
+	const expectTruthy = fns.expectTruthy;
+	const expectFalsy = fns.expectFalsy;
+	const expectError = fns.expectError;
 
 	log.setup(io);
 	defer log.stderr.flush() catch {};
 
 	var ctx = Context.init(gpa);
 	defer ctx.deinit(io);
+
 	try ctx.macros.put("true", 1);
 	try ctx.macros.put("ft", 42);
 	try ctx.macros.put("верно", 1);
@@ -470,6 +470,7 @@ fn findCloseParen(buf: []const u8) error{UnclosedParenthesis}!usize {
 /// Assumes that `buf` is enclosed in parentheses.
 /// Returns slice of it with parens removed and whitespace of remainder trimmed.
 fn unwrapParens(buf: []const u8) []const u8 {
+	assert(buf[0] == '(');
 	const end: usize = findCloseParen(buf) catch unreachable;
 	return std.mem.trim(u8, buf[1..end], " \t");
 }
