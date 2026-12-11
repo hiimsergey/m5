@@ -16,8 +16,8 @@ var test_file: Io.File = undefined;
 var test_file_writer: Io.File.Writer = undefined;
 var test_file_writer_buf: [buf_len]u8 = undefined;
 var out_file: Io.File = undefined;
-var out_file_writer: Io.File.Writer = undefined;
-var out_file_writer_buf: [buf_len]u8 = undefined;
+var out_file_reader: Io.File.Reader = undefined;
+var out_file_reader_buf: [buf_len]u8 = undefined;
 
 /// Creates new `Command` instances with these commands.
 /// Compares stdout with `expected_output`.
@@ -60,14 +60,25 @@ fn expectCommandRaw(
 		break :argv result;
 	};
 	const run_result = try std.process.run(gpa, io, .{ .argv = argv });
-	gpa.free(run_result.stdout);
-	gpa.free(run_result.stderr);
+	defer {
+		gpa.free(run_result.stdout);
+		gpa.free(run_result.stderr);
+	}
 	try std.testing.expectEqual(ret, run_result.term.exited);
 
 	switch (output_kind) {
 		.stdout => if (ret == 0)
 			try std.testing.expectEqualStrings(expected_output, run_result.stdout),
-		.file => {}
+		.file => {
+			try openOutFile();
+			defer out_file.close(io);
+
+			const contents =
+				try std.Io.Dir.cwd().readFileAlloc(io, out_file_path, gpa, .unlimited);
+			defer gpa.free(contents);
+			
+			try std.testing.expectEqualStrings(expected_output, contents);
+		}
 	}
 }
 
@@ -88,7 +99,7 @@ fn openOutFile() !void {
 		out_file_path,
 		.{ .read = true, .truncate = false }
 	);
-	out_file_writer = out_file.writer(io, &out_file_writer_buf);
+	out_file_reader = out_file.reader(io, &out_file_reader_buf);
 }
 
 /// Ensures that file at `fake_file_path` is non-existent.
