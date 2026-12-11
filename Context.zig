@@ -11,23 +11,21 @@ const Io = std.Io;
 /// Process-specific metadata
 const Self = @This();
 
-const assert = std.debug.assert;
-
 const help_text = @embedFile("help.txt");
 const max_prefix_len = 64;
 
 safe: bool = false,
-output: ?File = null,
-input: ?File = null,
+output: File = undefined,
+input: File = undefined,
 prefix_buf: [max_prefix_len]u8 = undefined,
 prefix_len: std.math.IntFittingRange(0, max_prefix_len - 1) = 0,
-macros: MacroMap,
+macros: MacroMap = undefined,
 
 pub const MacroInt = isize;
 pub const MacroMap = std.StringHashMap(MacroInt);
 
 /// State map for what the argument parsing algorithm expects the current argument to be
-const FlagState = enum(u8) {none, output, prefix, define};
+const FlagState = enum(u8) {none, prefix, define};
 
 const Keyword = enum(u8) {@"if", @"else", end, rem};
 
@@ -50,23 +48,125 @@ const keyword_map = std.StaticStringMap(Keyword).initComptime(kvs: {
 	break :kvs result;
 });
 
-pub fn init(gpa: Allocator) Self {
-	return .{ .macros = MacroMap.init(gpa) };
+pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?Self {
+	var result = Self{};
+	result.macros = MacroMap.init(gpa);
+	
+	var input_file: ?File = null;
+	var output_file: ?File = null;
+	
+	const stdin = File.stdin();
+
+	const input_from_pipe: bool = input_from_pipe: {
+		const isatty: bool = stdin.isTty(io) catch return error.System;
+		break :input_from_pipe !isatty;
+	};
+	const cwd = std.Io.Dir.cwd();
+
+	var state = FlagState.none;
+
+	while (args.next()) |arg| {
+		switch_state: {
+			switch (state) {
+				.none => break :switch_state,
+				.prefix => {
+					if (arg.len > result.prefix_buf.len) {
+						log.err(
+							"Prefix must be at most {d} characters (bytes) long!",
+							.{result.prefix_buf.len});
+						return error.User;
+					}
+					@memcpy(result.prefix_buf[0..arg.len], arg);
+					result.prefix_len = @intCast(arg.len);
+				},
+				.define => {
+					const key: []const u8, const value: MacroInt =
+						try flags.readDefinition(arg);
+					result.macros.put(key, value) catch return error.System;
+				}
+			}
+
+			state = .none;
+			continue;
+		}
+
+		if (arg[0] != '-') {
+			if (input_file) |_| {
+				output_file = cwd.createFile(io, arg, .{}) catch |e| {
+					log.openError(e, arg);
+					return switch (e) {
+						File.OpenError.FileNotFound,
+						File.OpenError.IsDir,
+						File.OpenError.AccessDenied => error.User,
+						else => error.System
+					};
+				};
+			}
+			input_file = cwd.openFile(io, arg, .{ .mode = .read_only }) catch |e| {
+				log.openError(e, arg);
+				return error.User;
+			};
+		}
+		else if (a.eql(arg[1..], "-help")) {
+			File.stdout().writeStreamingAll(io, help_text) catch {};
+			return null;
+		}
+		// When encountering undefined macros, exit with error
+		else if (a.eql(arg[1..], "-safe")) {
+			// Shoutout to @MrMineDe for forcing me to implement this feature
+			result.safe = true;
+		}
+		else if (a.eql(arg, "-p")) { state = .prefix; continue; }
+		else if (a.eql(arg, "-d")) { state = .define; continue; }
+		else {
+			log.errWithHelp("Invalid flag '{s}'!", .{arg});
+			return error.User;
+		}
+	}
+
+	errhandle_flag: {
+		const flag = switch (state) {
+			.none => break :errhandle_flag,
+			.prefix => "-p",
+			.define => "-d"
+		};
+		log.errWithHelp("Flag '{s}' expects argument!", .{flag});
+		return error.User;
+	}
+
+	if (result.prefix_len == 0) {
+		const default_prefix = "m5";
+		@memcpy(result.prefix_buf[0..default_prefix.len], default_prefix);
+		result.prefix_len = default_prefix.len;
+	}
+
+	result.input = input_file orelse blk: {
+		if (!input_from_pipe) {
+			log.errWithHelp(
+				"Input must be given as a positional argument or through piping!",
+				.{});
+			return error.User;
+		}
+		break :blk stdin;
+	};
+
+	result.output = output_file orelse File.stdout();
+	return result;
 }
 
 pub fn deinit(self: *Self, io: Io) void {
-	if (self.output) |file| file.close(io);
-	if (self.input) |file| file.close(io);
+	self.output.close(io);
+	self.input.close(io);
 	self.macros.deinit();
 }
 
 pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 	var reader_buf: [1024]u8 = undefined;
-	var reader_wrapper = self.input.?.reader(io, &reader_buf);
+	var reader_wrapper = self.input.reader(io, &reader_buf);
 	const reader = &reader_wrapper.interface;
 
 	var writer_buf: [1024]u8 = undefined;
-	var writer_wrapper = self.output.?.writer(io, &writer_buf);
+	var writer_wrapper = self.output.writer(io, &writer_buf);
 	const writer = &writer_wrapper.interface;
 
 	var allocating = Io.Writer.Allocating.init(gpa);
@@ -180,110 +280,4 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 	}
 
 	writer.flush() catch return error.System;
-}
-
-/// Returns whether program should keep running.
-pub fn readArgs(self: *Self, args: *Args.Iterator, io: Io) error{System, User}!bool {
-	const stdin = File.stdin();
-
-	const input_from_pipe: bool = input_from_pipe: {
-		const isatty: bool = stdin.isTty(io) catch return error.System;
-		break :input_from_pipe !isatty;
-	};
-	const cwd = std.Io.Dir.cwd();
-
-	var state = FlagState.none;
-
-	while (args.next()) |arg| {
-		switch_state: {
-			switch (state) {
-				.none => break :switch_state,
-				.output => {
-					self.output = cwd.createFile(io, arg, .{}) catch |e| {
-						log.openError(e, arg);
-						return switch (e) {
-							File.OpenError.FileNotFound,
-							File.OpenError.IsDir,
-							File.OpenError.AccessDenied => error.User,
-							else => error.System
-						};
-					};
-				},
-				.prefix => {
-					if (arg.len > self.prefix_buf.len) {
-						log.err(
-							"Prefix must be at most {d} characters (bytes) long!",
-							.{self.prefix_buf.len});
-						return error.User;
-					}
-					@memcpy(self.prefix_buf[0..arg.len], arg);
-					self.prefix_len = @intCast(arg.len);
-				},
-				.define => {
-					const key: []const u8, const value: MacroInt =
-						try flags.readDefinition(arg);
-					self.macros.put(key, value) catch return error.System;
-				}
-			}
-
-			state = .none;
-			continue;
-		}
-
-		if (arg[0] != '-') {
-			self.input = cwd.openFile(io, arg, .{ .mode = .read_only }) catch |e| {
-				log.openError(e, arg);
-				return error.User;
-			};
-		}
-		else if (a.eql(arg[1..], "-help")) {
-			File.stdout().writeStreamingAll(io, help_text) catch {};
-			return false;
-		}
-		// When encountering undefined macros, exit with error
-		else if (a.eql(arg[1..], "-safe")) {
-			// Shoutout to @MrMineDe for forcing me to implement this feature
-			self.safe = true;
-		}
-		else if (a.eql(arg, "-o")) { state = .output; continue; }
-		else if (a.eql(arg, "-p")) { state = .prefix; continue; }
-		else if (a.eql(arg, "-d")) { state = .define; continue; }
-		else {
-			log.errWithHelp("Invalid flag '{s}'!", .{arg});
-			return error.User;
-		}
-	}
-
-	errhandle_flag: {
-		const flag = switch (state) {
-			.none => break :errhandle_flag,
-			.output => "-o",
-			.prefix => "-p",
-			.define => "-d"
-		};
-		log.errWithHelp("Flag '{s}' expects argument!", .{flag});
-		return error.User;
-	}
-
-	if (self.input == null) {
-		if (!input_from_pipe) {
-			log.errWithHelp(
-				"Input must be given as a positional argument or through piping!",
-				.{});
-			return error.User;
-		}
-		self.input = stdin;
-	}
-
-	if (self.prefix_len == 0) {
-		const default_prefix = "m5";
-		@memcpy(self.prefix_buf[0..default_prefix.len], default_prefix);
-		self.prefix_len = default_prefix.len;
-	}
-
-	self.output = self.output orelse File.stdout();
-
-	assert(self.input != null);
-	assert(self.output != null);
-	return true;
 }

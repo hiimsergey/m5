@@ -31,12 +31,11 @@ fn realMain(init: Init) error{User, System}!void {
 	defer args.deinit();
 	_ = args.skip(); // Skips executable name
 
-	var ctx = Context.init(gpa);
+	var ctx = try Context.init(gpa, io, &args) orelse return;
 	defer ctx.deinit(io);
-	if (!try ctx.readArgs(&args, io)) return;
 
 	// This is where the fun begins!
-	return try ctx.run(gpa, io);
+	try ctx.run(gpa, io);
 }
 
 test {

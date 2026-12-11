@@ -1,13 +1,4 @@
 const std = @import("std");
-const parser = @import("parser.zig");
-
-const ArrayList = std.ArrayList;
-const Child = std.process.Child;
-const Map = std.StringHashMap([]const u8);
-
-const expect = std.testing.expect;
-const expectError = std.testing.expectError;
-const parse = parser.parse;
 
 const gpa = std.testing.allocator;
 const io = std.testing.io;
@@ -62,31 +53,30 @@ fn setTestFile(content: []const u8) !void {
 test "normal files" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} {s}", 0, "");
 	try expectCommand("{s} {s} -p m5", 0, "");
 	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
 	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
+	try expectCommand("{s} -p m5 {s}", 0, "");
+	try expectCommand("{s} -p m5 -d alice {s}", 0, "hi alice\n");
+	try expectCommand("{s} -p m5 {s} -d alice", 0, "hi alice\n");
 }
 
 test "awkward space after prefix" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5                              if alice
 		\\hi alice
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} {s}", 0, "");
 	try expectCommand("{s} {s} -p m5", 0, "");
 	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
@@ -96,14 +86,12 @@ test "awkward space after prefix" {
 test "no space after prefix" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5if alice
 		\\hi alice
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} {s}", 1, undefined);
 	try expectCommand("{s} {s} -p m5", 1, undefined);
 	try expectCommand("{s} {s} -d alice", 1, undefined);
@@ -113,13 +101,11 @@ test "no space after prefix" {
 test "files without trailing newline" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 end
 	);
-
 	try expectCommand("{s} {s}", 0, "");
 	try expectCommand("{s} {s} -p m5", 0, "");
 	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
@@ -129,22 +115,19 @@ test "files without trailing newline" {
 test "invalid if-block scoping" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\foo bar
 		\\m5 else
 		\\baz buzz
 		\\m5 end
 	);
-
 	try expectCommand("{s} {s}", 1, undefined);
 	try expectCommand("{s} -p m5 {s}", 1, undefined);
 }
 
-test "else keyword - normal else" {
+test "if-else" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
@@ -152,29 +135,25 @@ test "else keyword - normal else" {
 		\\baz buzz
 		\\m5 end
 	);
-
-	try expectCommand("{s} -p m5 {s}", 0, "baz buzz\n");
-}
-
-test "else keyword - normal if" {
-	try openTestFile();
-	defer closeTestFile();
-
-	try setTestFile(
-		\\m5 if alice
-		\\foo bar
-		\\m5 else
-		\\baz buzz
-		\\m5 end
-	);
-
 	try expectCommand("{s} -p m5 -d alice {s}", 0, "foo bar\n");
 }
 
-test "else keyword - elsebob if" {
+test "if-else - falsy" {
 	try openTestFile();
 	defer closeTestFile();
+	try setTestFile(
+		\\m5 if alice
+		\\foo bar
+		\\m5 else
+		\\baz buzz
+		\\m5 end
+	);
+	try expectCommand("{s} -p m5 {s}", 0, "baz buzz\n");
+}
 
+test "no space after else keyword" {
+	try openTestFile();
+	defer closeTestFile();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
@@ -182,14 +161,12 @@ test "else keyword - elsebob if" {
 		\\baz buzz
 		\\m5 end
 	);
-
 	try expectCommand("{s} -p m5 -d alice {s}", 1, undefined);
 }
 
-test "else keyword - elsebob else" {
+test "no space after else keyword - falsy" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
@@ -197,14 +174,12 @@ test "else keyword - elsebob else" {
 		\\baz buzz
 		\\m5 end
 	);
-
 	try expectCommand("{s} -p m5 -d bob {s}", 1, undefined);
 }
 
-test "else keyword - else bob else" {
+test "else condition - falsy" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
@@ -212,14 +187,12 @@ test "else keyword - else bob else" {
 		\\baz buzz
 		\\m5 end
 	);
-
 	try expectCommand("{s} -p m5 -d bob {s}", 1, undefined);
 }
 
-test "else keyword - else if bob else" {
+test "else condition - falsy 2" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
@@ -227,14 +200,12 @@ test "else keyword - else if bob else" {
 		\\baz buzz
 		\\m5 end
 	);
-
 	try expectCommand("{s} -p m5 -d bob {s}", 0, "baz buzz\n");
 }
 
-test "nested if-blocks - Correct" {
+test "nested if-blocks" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -243,14 +214,12 @@ test "nested if-blocks - Correct" {
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 0, "hi alice and bob\n");
 }
 
 test "nested if-blocks - missing end" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -258,27 +227,23 @@ test "nested if-blocks - missing end" {
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - missing if" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\hi alice and bob
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - too much end" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -288,14 +253,12 @@ test "nested if-blocks - too much end" {
 		\\m5 end
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
-test "nested if-blocks - if and end at wrong pos 1" {
+test "nested if-blocks - if and end at wrong pos" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
 		\\m5 end
@@ -304,14 +267,12 @@ test "nested if-blocks - if and end at wrong pos 1" {
 		\\hi alice and bob
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - if and end at wrong pos 2" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 end
 		\\m5 if alice
@@ -320,14 +281,12 @@ test "nested if-blocks - if and end at wrong pos 2" {
 		\\hi alice and bob
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
 test "nested if-blocks - if and end at wrong pos 3" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 end
 		\\m5 end
@@ -336,24 +295,19 @@ test "nested if-blocks - if and end at wrong pos 3" {
 		\\m5 if bob
 		\\
 	);
-
 	try expectCommand("{s} -p m5 -d alice -d bob {s}", 1, undefined);
 }
 
-test {
+test "rem keyword" {
 	try openTestFile();
 	defer closeTestFile();
-
 	try setTestFile(
 		\\m5 if alice
+		\\m5 rem bo
 		\\hi alice
 		\\m5 end
-		\\
 	);
-
-	try expectCommand("{s} -p m5 {s}", 0, "");
-	try expectCommand("{s} -p m5 -d alice {s}", 0, "hi alice\n");
-	try expectCommand("{s} -p m5 {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} {s} -p m5 -d alice", 0, "hi alice\n");
 }
 
 // TODO PLAN new test structure
@@ -367,8 +321,6 @@ test {
 //     empty cmd
 // cli parsing
 //     couldnt open input file
-//     -o without inputs
-//     -o without outputs
 //     -p without prefix
 //     -D without define
 //     -D-123

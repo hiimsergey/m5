@@ -1,16 +1,15 @@
 m5 - a simple conditional line processor
-v0.6.1   GPL-3.0 license
+v0.7.0   GPL-3.0 license
 <https://github.com/hiimsergey/m5>
 
 Usage: m5 [<options>] <input>
+    or m5 [<options>] <input>             (output is stdout)
 
 Options:
   --help               print this message
   --safe               exit with error on encountering undefined macro
 
-  -o <file>            write result into file
-                         if not given, write to stdout
   -p <text>            set string marking beginning of m5 directive lines
-                         must be given
+                         if value not given, default is "m5"
   -d <key>[=<number>]  define macro with value
                          if value not given, default is 1
