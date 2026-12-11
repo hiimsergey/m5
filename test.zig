@@ -8,13 +8,13 @@ const sep_str = std.fs.path.sep_str;
 
 const m5 = "zig-out/bin/m5";
 const test_dir_path = ".zig-cache";
-const test_file_path = test_dir_path ++ sep_str ++ "test.txt";
+const in_file_path = test_dir_path ++ sep_str ++ "test.txt";
 const out_file_path = test_dir_path ++ sep_str ++ "out.txt";
 const fake_file_path = test_dir_path ++ sep_str ++ "fake.txt";
 const buf_len = 1024;
-var test_file: Io.File = undefined;
-var test_file_writer: Io.File.Writer = undefined;
-var test_file_writer_buf: [buf_len]u8 = undefined;
+var in_file: Io.File = undefined;
+var in_file_writer: Io.File.Writer = undefined;
+var in_file_writer_buf: [buf_len]u8 = undefined;
 var out_file: Io.File = undefined;
 var out_file_reader: Io.File.Reader = undefined;
 var out_file_reader_buf: [buf_len]u8 = undefined;
@@ -27,7 +27,7 @@ fn expectCommand(
 	ret: u8,
 	expected_output: []const u8) !void
 {
-	const string = std.fmt.comptimePrint(fmt, .{m5, test_file_path});
+	const string = std.fmt.comptimePrint(fmt, .{m5, in_file_path});
 	try expectCommandRaw(.stdout, string, ret, expected_output);
 }
 
@@ -82,14 +82,14 @@ fn expectCommandRaw(
 	}
 }
 
-/// Opens file at `test_file_path` for writing.
-fn openTestFile() !void {
-	test_file = try Io.Dir.cwd().createFile(
+/// Opens file at `in_file_path` for writing.
+fn openInFile() !void {
+	in_file = try Io.Dir.cwd().createFile(
 		io,
-		test_file_path,
+		in_file_path,
 		.{ .read = true, .truncate = false }
 	);
-	test_file_writer = test_file.writer(io, &test_file_writer_buf);
+	in_file_writer = in_file.writer(io, &in_file_writer_buf);
 }
 
 /// Opens file at `out_file_path` for writing.
@@ -110,17 +110,17 @@ fn deleteFakeFile() !void {
 	};
 }
 
-/// Sets `content` as the file content of the test file at `test_file_path`.
-fn setTestFile(content: []const u8) !void {
-	try test_file.setLength(io, 0);
-	try test_file_writer.interface.writeAll(content);
-	try test_file_writer.interface.flush();
+/// Sets `content` as the file content of the test file at `in_file_path`.
+fn setInFile(content: []const u8) !void {
+	try in_file.setLength(io, 0);
+	try in_file_writer.interface.writeAll(content);
+	try in_file_writer.interface.flush();
 }
 
 test "normal files" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 end
@@ -134,9 +134,9 @@ test "normal files" {
 }
 
 test "empty directive line" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5
 		\\hi alice
 		\\hi bob
@@ -146,9 +146,9 @@ test "empty directive line" {
 }
 
 test "awkward spacing after prefix" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5                              if alice
 		\\hi alice
 		\\m5 end
@@ -160,9 +160,9 @@ test "awkward spacing after prefix" {
 }
 
 test "awkward spacing after condition" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice                                            
 		\\hi alice
 		\\m5 end
@@ -174,23 +174,23 @@ test "awkward spacing after condition" {
 }
 
 test "no space after prefix" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5if alice
 		\\hi alice
 		\\m5 end
 		\\
 	);
-	try expectCommand("{s} {s}", 1, undefined);
-	try expectCommand("{s} {s} -d alice", 1, undefined);
-	try expectCommand("{s} -d alice {s}", 1, undefined);
+	try expectCommand("{s} {s}", 0, "");
+	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
 }
 
 test "files without trailing newline" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 end
@@ -201,9 +201,9 @@ test "files without trailing newline" {
 }
 
 test "if without condition" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if
 		\\hi?
 		\\m5 end
@@ -213,9 +213,9 @@ test "if without condition" {
 }
 
 test "if without end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\
@@ -224,9 +224,9 @@ test "if without end" {
 }
 
 test "if-else without end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 else if bob
@@ -237,9 +237,9 @@ test "if-else without end" {
 }
 
 test "else without end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 else if bob
 		\\hi bob
 		\\
@@ -248,9 +248,9 @@ test "else without end" {
 }
 
 test "else without if" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 else
 		\\foo bar
 		\\m5 end
@@ -259,10 +259,20 @@ test "else without if" {
 	try expectCommand("{s} {s}", 1, undefined);
 }
 
+test "end without if" {
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
+		\\m5 end
+		\\
+	);
+	try expectCommand("{s} {s}", 1, undefined);
+}
+
 test "else-end without if" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\foo bar
 		\\m5 else
 		\\baz buzz
@@ -273,9 +283,9 @@ test "else-end without if" {
 }
 
 test "if-else" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else
@@ -287,9 +297,9 @@ test "if-else" {
 }
 
 test "if-else - falsy" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else
@@ -301,9 +311,9 @@ test "if-else - falsy" {
 }
 
 test "else condition - falsy" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else bob
@@ -315,9 +325,9 @@ test "else condition - falsy" {
 }
 
 test "else condition - falsy 2" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else if bob
@@ -329,9 +339,9 @@ test "else condition - falsy 2" {
 }
 
 test "nested if-blocks" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 if bob
 		\\hi alice and bob
@@ -343,9 +353,9 @@ test "nested if-blocks" {
 }
 
 test "nested if-blocks - missing end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 if bob
 		\\hi alice and bob
@@ -356,9 +366,9 @@ test "nested if-blocks - missing end" {
 }
 
 test "nested if-blocks - missing if" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\hi alice and bob
 		\\m5 end
 		\\
@@ -367,9 +377,9 @@ test "nested if-blocks - missing if" {
 }
 
 test "nested if-blocks - too much end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 if bob
 		\\hi alice and bob
@@ -382,9 +392,9 @@ test "nested if-blocks - too much end" {
 }
 
 test "nested if-blocks - if and end at wrong pos" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 end
 		\\m5 end
@@ -396,9 +406,9 @@ test "nested if-blocks - if and end at wrong pos" {
 }
 
 test "nested if-blocks - if and end at wrong pos 2" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 end
 		\\m5 if alice
 		\\m5 end
@@ -410,9 +420,9 @@ test "nested if-blocks - if and end at wrong pos 2" {
 }
 
 test "nested if-blocks - if and end at wrong pos 3" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 end
 		\\m5 end
 		\\hi alice and bob
@@ -424,9 +434,9 @@ test "nested if-blocks - if and end at wrong pos 3" {
 }
 
 test "rem keyword" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 rem bob
 		\\hi alice
@@ -437,9 +447,9 @@ test "rem keyword" {
 }
 
 test "invalid keyword - for" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 for alice
 		\\hi alice
 		\\m5 end
@@ -449,9 +459,9 @@ test "invalid keyword - for" {
 }
 
 test "invalid keyword - between if and end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\m5 hi alice
 		\\m5 end
@@ -461,9 +471,9 @@ test "invalid keyword - between if and end" {
 }
 
 test "invalid keyword - if" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 ifalice
 		\\hi alice
 		\\m5 end
@@ -473,9 +483,9 @@ test "invalid keyword - if" {
 }
 
 test "invalid keyword - else" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 elsebob
@@ -487,9 +497,9 @@ test "invalid keyword - else" {
 }
 
 test "invalid keyword - else - falsy" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 elsebob
@@ -501,9 +511,9 @@ test "invalid keyword - else - falsy" {
 }
 
 test "invalid keyword - end" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 endif
@@ -519,39 +529,39 @@ test "input does not exist" {
 }
 
 test "-p without a prefix" {
-	try openTestFile();
-	defer test_file.close(io);
+	try openInFile();
+	defer in_file.close(io);
 	try expectCommand("{s} {s} -p", 1, undefined);
 }
 
 test "-d without a macro" {
-	try openTestFile();
-	defer test_file.close(io);
+	try openInFile();
+	defer in_file.close(io);
 	try expectCommand("{s} {s} -d", 1, undefined);
 }
 
 test "-d with an integer" {
-	try openTestFile();
-	defer test_file.close(io);
+	try openInFile();
+	defer in_file.close(io);
 	try expectCommand("{s} {s} -d123", 1, undefined);
 }
 
 test "-d with a signed integer" {
-	try openTestFile();
-	defer test_file.close(io);
+	try openInFile();
+	defer in_file.close(io);
 	try expectCommand("{s} {s} -d-123", 1, undefined);
 }
 
 test "invalid flag" {
-	try openTestFile();
-	defer test_file.close(io);
+	try openInFile();
+	defer in_file.close(io);
 	try expectCommand("{s} {s} -foo", 1, undefined);
 }
 
 test "writing to output file" {
-	try openTestFile();
-	defer test_file.close(io);
-	try setTestFile(
+	try openInFile();
+	defer in_file.close(io);
+	try setInFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 end

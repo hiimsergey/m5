@@ -164,13 +164,13 @@ test parse {
 
 	const fns = struct {
 		fn expectTruthy(expr: []const u8, ctx: *const Context) !void {
-			return try std.testing.expect(try parse(expr, 1, ctx));
+			return try std.testing.expect(try parse(expr, 0, ctx));
 		}
 		fn expectFalsy(expr: []const u8, ctx: *const Context) !void {
-			return try std.testing.expect(!try parse(expr, 1, ctx));
+			return try std.testing.expect(!try parse(expr, 0, ctx));
 		}
 		fn expectError(e: ParseError, expr: []const u8, ctx: *const Context) !void {
-			return try std.testing.expectError(e, parse(expr, 1, ctx));
+			return try std.testing.expectError(e, parse(expr, 0, ctx));
 		}
 	};
 	const expectTruthy = fns.expectTruthy;
@@ -269,7 +269,6 @@ test parse {
 	const UnclosedParenthesis = ParseError.UnclosedParenthesis;
 	try expectError(UnclosedParenthesis, "(a", &ctx);
 	try expectError(UnclosedParenthesis, "(ft != true", &ctx);
-	try expectError(UnclosedParenthesis, "(1 = true) = false)", &ctx);
 	try expectError(UnclosedParenthesis, "(((true))", &ctx);
 
 	const UnexpectedBang = ParseError.UnexpectedBang;
@@ -331,6 +330,7 @@ test parse {
 	try expectError(UnexpectedRparen, "a) b", &ctx);
 	try expectError(UnexpectedRparen, "())", &ctx);
 	try expectError(UnexpectedRparen, "a | b  )", &ctx);
+	try expectError(UnexpectedRparen, "(1 = true) = false)", &ctx);
 
 	const UndefinedMacro = ParseError.UndefinedMacro;
 	ctx.safe = true;

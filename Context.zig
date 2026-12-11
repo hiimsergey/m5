@@ -44,10 +44,12 @@ const keyword_map = std.StaticStringMap(Keyword).initComptime(kvs: {
 	const info = @typeInfo(Keyword).@"enum";
 	var result: [info.field_names.len]struct { []const u8, Keyword } = undefined;
 	for (info.field_names, info.field_values, 0..) |name, value, i|
-		result[i] = .{ name, @as(Keyword, @enumFromInt(value)) };
+		result[i] = .{ name, @fromBackingInt(value) };
 	break :kvs result;
 });
 
+// TODO FINAL MOVE
+// ... TODO FINAL if moved, then rename minimal to init
 pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?Self {
 	var result = Self.minimal(gpa);
 	errdefer result.macros.deinit();
@@ -182,6 +184,7 @@ pub fn deinit(self: *Self, io: Io) void {
 	self.macros.deinit();
 }
 
+// TODO FINAL MOVE
 pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 	var reader_buf: [1024]u8 = undefined;
 	var reader_wrapper = self.input.reader(io, &reader_buf);
@@ -223,8 +226,8 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 		var it = std.mem.tokenizeAny(u8, cmd, " \t");
 
 		const keyword: []const u8 = it.next() orelse {
-			log.errWithLineNr(
-				linenr, "Expected keyword, found end of line!", .{});
+			log.errWithLineNr(linenr,
+				"Expected keyword, found end of line!", .{});
 			return error.User;
 		};
 		const keyword_tag: Keyword = keyword_map.get(keyword) orelse {
@@ -246,38 +249,45 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 					.dont_write, .ignore => ignored_scopes += 1
 				}
 			},
-			.@"else" => switch (state) {
-				.write => state = .ignore,
-				.dont_write => {
-					const subkeyword = it.next() orelse {
-						state = .write;
-						continue;
-					};
-					if (!a.eql(subkeyword, "if")) {
-						log.errWithLineNr(linenr,
-							"'else' expects nothing or 'if', found '{s}'!",
-							.{subkeyword});
-						return error.User;
-					}
+			.@"else" => {
+				if (scope == 0) {
+					log.errWithLineNr(linenr,
+						"There can be no 'end' without preceeding 'if' clause!",
+						.{});
+					return error.User;
+				}
+				switch (state) {
+					.write => state = .ignore,
+					.dont_write => {
+						const subkeyword = it.next() orelse {
+							state = .write;
+							continue;
+						};
+						if (!a.eql(subkeyword, "if")) {
+							log.errWithLineNr(linenr,
+								"'else' expects nothing or 'if', found '{s}'!",
+								.{subkeyword});
+							return error.User;
+						}
 
-					const expr = a.trimWEnd(cmd[it.index..]);
-					if (expr.len == 0) {
-						log.errWithLineNr(linenr,
-							"'else if' clause expects expression!", .{});
-						return error.User;
-					}
+						const expr = a.trimWEnd(cmd[it.index..]);
+						if (expr.len == 0) {
+							log.errWithLineNr(linenr,
+								"'else if' clause expects expression!", .{});
+							return error.User;
+						}
 
-					const parse_result: bool =
-						parser.parse(expr, linenr, self) catch
-						return error.User;
-					state = if (parse_result) .write else .dont_write;
-				},
-				.ignore => {}
+						const parse_result: bool =
+							parser.parse(expr, linenr, self) catch
+							return error.User;
+						state = if (parse_result) .write else .dont_write;
+					},
+					.ignore => {}
+				}
 			},
 			.end => {
 				if (scope == 0) {
-					log.errWithLineNr(
-						linenr,
+					log.errWithLineNr(linenr,
 						"There can be no 'end' without preceeding 'if' clause!", .{});
 					return error.User;
 				}
@@ -289,14 +299,11 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 		}
 	}
 
-	switch (state) {
-		.write => {},
-		.dont_write, .ignore => {
-			log.err(
-				"'if' clause expects scope termination with corresponding 'end' keyword!",
-				.{});
-			return error.User;
-		}
+	if (scope > 0) {
+		log.errWithLineNr(linenr,
+			"'if' clause expects scope termination with corresponding 'end' keyword!",
+			.{});
+		return error.User;
 	}
 
 	writer.flush() catch return error.System;
