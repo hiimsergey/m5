@@ -231,7 +231,6 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 				scope += 1;
 				switch (state) {
 					.write => {
-						// TODO TEST "m5 if foo            "
 						const expr = a.trimWStart(cmd)["if".len..];
 						const parse_result: bool =
 							parser.parse(expr, linenr, self) catch
@@ -270,7 +269,6 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 				.ignore => {}
 			},
 			.end => {
-				// TODO NOW TEST nested ifs
 				if (scope == 0) {
 					log.errWithLineNr(
 						linenr,

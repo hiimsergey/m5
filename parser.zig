@@ -365,8 +365,6 @@ test parse {
 	try expectError(UnrepresentableNumber, smallest_smallest_str, &ctx);
 }
 
-// TODO NOW DEBUG m5 if alice | bob
-
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	if (a.trimWStart(expr).len == 0) return ParseError.Empty;
 

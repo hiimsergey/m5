@@ -1,47 +1,93 @@
 const std = @import("std");
 
+const Io = std.Io;
+
 const gpa = std.testing.allocator;
 const io = std.testing.io;
 const m5 = "zig-out/bin/m5";
-const test_file_path = ".zig-cache/test.txt";
-var test_file: std.Io.File = undefined;
-var test_file_writer: std.Io.File.Writer = undefined;
-var test_file_writer_buf: [1024]u8 = undefined;
+const test_dir_path = ".zig-cache";
+const test_file_path = test_dir_path ++ "/test.txt";
+const out_file_path = test_dir_path ++ "/out.txt";
+const fake_file_path = test_dir_path ++ "/fake.txt";
+const buf_len = 1024;
+var test_file: Io.File = undefined;
+var test_file_writer: Io.File.Writer = undefined;
+var test_file_writer_buf: [buf_len]u8 = undefined;
+var out_file: Io.File = undefined;
+var out_file_writer: Io.File.Writer = undefined;
+var out_file_writer_buf: [buf_len]u8 = undefined;
 
 /// Creates new `Command` instances with these commands.
+/// Compares stdout with `expected_stdout`.
 /// Uses allocator internally (bad practice but probably not that bad in a testing file).
 fn expectCommand(
-	comptime args: []const u8,
+	comptime fmt: []const u8,
 	ret: u8,
-	expd_stdout: []const u8) !void
+	expected_stdout: []const u8) !void
+{
+	const string = std.fmt.comptimePrint(fmt, .{m5, test_file_path});
+	try expectCommandRaw(.stdout, string, ret, expected_stdout);
+}
+
+/// Like `expectCommand` but uses non-existent file at `fake_file_path` as input instead.
+fn expectCommandFake(comptime fmt: []const u8) !void {
+	const string = std.fmt.comptimePrint(fmt, .{m5, fake_file_path});
+	try expectCommandRaw(.stdout, string, 1, 0);
+}
+
+/// Like `expectCommand` but the output is written to `out_file`.
+fn expectCommandFile(comptime fmt: []const u8) !void {
+	const string = std.fmt.comptimePrint(fmt, .{m5, fake_file_path});
+	try expectCommandRaw(.file, string, 1, 0);
+}
+
+fn expectCommandRaw(
+	comptime output_kind: enum {stdout, file},
+	comptime string: []const u8,
+	ret: u8,
+	expected_output: []const u8) !void
 {
 	const argv: []const []const u8 = comptime argv: {
-		const fmt_string = std.fmt.comptimePrint(args, .{m5, test_file_path});
 		var result: []const []const u8 = &.{};
-		var it = std.mem.tokenizeAny(u8, fmt_string, " \t");
+		var it = std.mem.tokenizeAny(u8, string, " \t");
 		while (it.next()) |arg| result = result ++ &.{arg};
 		break :argv result;
 	};
 	const run_result = std.process.run(gpa, io, .{ .argv = argv });
+	try gpa.free(run_result.stdout);
+	try gpa.free(run_result.stderr);
 	try std.testing.expectEqual(ret, run_result.term.exited);
-	try std.testing.expectEqualStrings(expd_stdout, run_result.stdout);
-	gpa.free(run_result.stdout);
-	gpa.free(run_result.stderr);
+
+	switch (output_kind) {
+		.stdout => try std.testing.expectEqualStrings(expected_output, run_result.stdout),
+		.file => {}
+	}
 }
 
 /// Opens file at `test_file_path` for writing.
-/// Must be closed with `closeTestFile()`.
 fn openTestFile() !void {
-	test_file = try std.Io.Dir.cwd().createFile(
+	test_file = try Io.Dir.cwd().createFile(
 		test_file_path,
 		.{ .read = true, .truncate = false }
 	);
 	test_file_writer = test_file.writer(&test_file_writer_buf);
 }
 
-/// Closes test file.
-fn closeTestFile() void {
-	test_file.close();
+/// Opens file at `out_file_path` for writing.
+fn openOutFile() !void {
+	out_file = try Io.Dir.cwd().createFile(
+		out_file_path,
+		.{ .read = true, .truncate = false }
+	);
+	out_file_writer = out_file.writer(&out_file_writer_buf);
+}
+
+/// Ensures that file at `fake_file_path` is non-existent.
+fn deleteFakeFile() !void {
+	Io.Dir.cwd().deleteFile(io, fake_file_path) catch |e| switch (e) {
+		Io.Dir.DeleteFileError.FileNotFound => {},
+		else => return e
+	};
 }
 
 /// Sets `content` as the file content of the test file at `test_file_path`.
@@ -53,7 +99,7 @@ fn setTestFile(content: []const u8) !void {
 
 test "normal files" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
@@ -69,18 +115,19 @@ test "normal files" {
 
 test "empty directive line" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5
 		\\hi alice
 		\\hi bob
+		\\
 	);
 	try expectCommand("{s} {s}", 1, "");
 }
 
-test "awkward space after prefix" {
+test "awkward spacing after prefix" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5                              if alice
 		\\hi alice
@@ -92,9 +139,23 @@ test "awkward space after prefix" {
 	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
 }
 
+test "awkward spacing after condition" {
+	try openTestFile();
+	defer test_file.close();
+	try setTestFile(
+		\\m5 if alice                                            
+		\\hi alice
+		\\m5 end
+		\\
+	);
+	try expectCommand("{s} {s}", 0, "");
+	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
+	try expectCommand("{s} -d alice {s}", 0, "hi alice\n");
+}
+
 test "no space after prefix" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5if alice
 		\\hi alice
@@ -108,7 +169,7 @@ test "no space after prefix" {
 
 test "files without trailing newline" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
@@ -121,125 +182,135 @@ test "files without trailing newline" {
 
 test "if without condition" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if
 		\\hi?
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} {s} -d true", 1, undefined);
 }
 
 test "if without end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
+		\\
 	);
 	try expectCommand("{s} {s} -d alice", 1, undefined);
 }
 
 test "if-else without end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 else if bob
 		\\hi bob
+		\\
 	);
 	try expectCommand("{s} {s} -d bob", 1, undefined);
 }
 
 test "else without end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 else if bob
 		\\hi bob
+		\\
 	);
 	try expectCommand("{s} {s} -d bob", 1, undefined);
 }
 
 test "else without if" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 else
 		\\foo bar
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} {s}", 1, undefined);
 }
 
 test "else-end without if" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\foo bar
 		\\m5 else
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} {s}", 1, undefined);
 }
 
 test "if-else" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} -d alice {s}", 0, "foo bar\n");
 }
 
 test "if-else - falsy" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} {s}", 0, "baz buzz\n");
 }
 
 test "else condition - falsy" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else bob
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} -d bob {s}", 1, undefined);
 }
 
 test "else condition - falsy 2" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 else if bob
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} -d bob {s}", 0, "baz buzz\n");
 }
 
 test "nested if-blocks" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -253,7 +324,7 @@ test "nested if-blocks" {
 
 test "nested if-blocks - missing end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -266,7 +337,7 @@ test "nested if-blocks - missing end" {
 
 test "nested if-blocks - missing if" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\hi alice and bob
 		\\m5 end
@@ -277,7 +348,7 @@ test "nested if-blocks - missing if" {
 
 test "nested if-blocks - too much end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 if bob
@@ -292,7 +363,7 @@ test "nested if-blocks - too much end" {
 
 test "nested if-blocks - if and end at wrong pos" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 end
@@ -306,7 +377,7 @@ test "nested if-blocks - if and end at wrong pos" {
 
 test "nested if-blocks - if and end at wrong pos 2" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 end
 		\\m5 if alice
@@ -320,7 +391,7 @@ test "nested if-blocks - if and end at wrong pos 2" {
 
 test "nested if-blocks - if and end at wrong pos 3" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 end
 		\\m5 end
@@ -334,94 +405,137 @@ test "nested if-blocks - if and end at wrong pos 3" {
 
 test "rem keyword" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 rem bob
 		\\hi alice
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} {s} -d alice", 0, "hi alice\n");
 }
 
 test "invalid keyword - for" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 for alice
 		\\hi alice
 		\\m5 end
+		\\
 	);
 	try expectCommand("", 1, undefined);
 }
 
 test "invalid keyword - between if and end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\m5 hi alice
 		\\m5 end
+		\\
 	);
 	try expectCommand("", 1, undefined);
 }
 
 test "invalid keyword - if" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 ifalice
 		\\hi alice
 		\\m5 end
+		\\
 	);
 	try expectCommand("", 1, undefined);
 }
 
 test "invalid keyword - else" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 elsebob
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} -d alice {s}", 1, undefined);
 }
 
 test "invalid keyword - else - falsy" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\foo bar
 		\\m5 elsebob
 		\\baz buzz
 		\\m5 end
+		\\
 	);
 	try expectCommand("{s} -d bob {s}", 1, undefined);
 }
 
 test "invalid keyword - end" {
 	try openTestFile();
-	defer closeTestFile();
+	defer test_file.close();
 	try setTestFile(
 		\\m5 if alice
 		\\hi alice
 		\\m5 endif
+		\\
 	);
 	try expectCommand("{s} -d bob {s}", 1, undefined);
 
 }
 
-// TODO PLAN new test structure
-// cli parsing
-//     couldnt open input file
-//     -p without prefix
-//     -D without define
-//     -D-123
-//     -D123
-//     random flag
-//     input without prefix
-// (just go through every error message)
+test "input does not exist" {
+	try deleteFakeFile();
+	try expectCommandFake("{s} {s}");
+}
+
+test "-p without a prefix" {
+	try openTestFile();
+	defer test_file.close();
+	try expectCommand("{s} {s} -p", 1, undefined);
+}
+
+test "-d without a macro" {
+	try openTestFile();
+	defer test_file.close();
+	try expectCommand("{s} {s} -d", 1, undefined);
+}
+
+test "-d with an integer" {
+	try openTestFile();
+	defer test_file.close();
+	try expectCommand("{s} {s} -d123", 1, undefined);
+}
+
+test "-d with a signed integer" {
+	try openTestFile();
+	defer test_file.close();
+	try expectCommand("{s} {s} -d-123", 1, undefined);
+}
+
+test "invalid flag" {
+	try openTestFile();
+	defer test_file.close();
+	try expectCommand("{s} {s} -foo", 1, undefined);
+}
+
+test "writing to output file" {
+	try openTestFile();
+	defer test_file.close();
+	try setTestFile(
+		\\m5 if alice
+		\\hi alice
+		\\m5 end
+		\\
+	);
+	try expectCommandFile("{s} {s} -foo", 0, "hi alice\n");
+}

@@ -21,8 +21,6 @@ pub fn main(init: Init) u8 {
 	return 0;
 }
 
-// TODO DEBUG using !make where Makefile contains m5
-
 fn realMain(init: Init) error{User, System}!void {
 	const gpa = init.gpa;
 	const io = init.io;
