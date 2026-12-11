@@ -43,7 +43,7 @@ $ m5 input.txt -d alice
 
 The string `m5` in the file is the prefix. Only lines starting with the prefix, preceeded by any amount whitespace, are read as m5 directives.
 
-By default, the output will go to stdout. Alternatively, you can choose the output file with a second non-flag argument:
+By default, the output will go to stdout. Alternatively, you can choose the output file with a second positional argument:
 
 ```sh
 $ m5 input.txt -d alice output.txt

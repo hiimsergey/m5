@@ -61,6 +61,7 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 		const isatty: bool = stdin.isTty(io) catch return error.System;
 		break :input_from_pipe !isatty;
 	};
+	if (input_from_pipe) input_file = stdin;
 	const cwd = std.Io.Dir.cwd();
 
 	var state = FlagState.none;
@@ -91,7 +92,15 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 		}
 
 		if (arg[0] != '-') {
-			if (input_file) |_| {
+			if (input_file == null) {
+				input_file = cwd.openFile(io, arg, .{ .mode = .read_only }) catch |e| {
+					log.openError(e, arg);
+					return error.User;
+				};
+				continue;
+			}
+
+			if (output_file == null) {
 				output_file = cwd.createFile(io, arg, .{}) catch |e| {
 					log.openError(e, arg);
 					return switch (e) {
@@ -101,11 +110,11 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 						else => error.System
 					};
 				};
+				continue;
 			}
-			input_file = cwd.openFile(io, arg, .{ .mode = .read_only }) catch |e| {
-				log.openError(e, arg);
-				return error.User;
-			};
+
+			log.errWithHelp("Unexpected additional positional argument '{s}'!", .{arg});
+			return error.User;
 		}
 		else if (a.eql(arg[1..], "-help")) {
 			File.stdout().writeStreamingAll(io, help_text) catch {};
@@ -140,14 +149,12 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 		result.prefix_len = default_prefix.len;
 	}
 
-	result.input = input_file orelse blk: {
-		if (!input_from_pipe) {
-			log.errWithHelp(
-				"Input must be given as a positional argument or through piping!",
-				.{});
-			return error.User;
-		}
-		break :blk stdin;
+	result.input = input_file orelse result_input: {
+		if (input_from_pipe) break :result_input stdin;
+		log.errWithHelp(
+			"Input must be given as a positional argument or through piping!",
+			.{});
+		return error.User;
 	};
 
 	result.output = output_file orelse File.stdout();
