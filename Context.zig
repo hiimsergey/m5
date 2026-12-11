@@ -49,11 +49,9 @@ const keyword_map = std.StaticStringMap(Keyword).initComptime(kvs: {
 });
 
 pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?Self {
-	var result = Self{};
-
-	result.macros = MacroMap.init(gpa);
+	var result = Self.minimal(gpa);
 	errdefer result.macros.deinit();
-	
+
 	var input_file: ?File = null;
 	var output_file: ?File = null;
 	errdefer {
@@ -167,6 +165,14 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 	};
 	result.output = output_file orelse File.stdout();
 
+	return result;
+}
+
+/// Necessary for parser tests.
+/// Using `.deinit()` afterwards doesn't work. Use `.macros.deinit()` instead.
+pub fn minimal(gpa: Allocator) Self {
+	var result = Self{};
+	result.macros = MacroMap.init(gpa);
 	return result;
 }
 

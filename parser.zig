@@ -7,11 +7,13 @@ const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
 
 const assert = std.debug.assert;
+const maxInt = std.math.maxInt;
+const minInt = std.math.minInt;
 
 const NextAdjustedError = error{
 	DoubleEquals,
 	UnclosedParenthesis,
-	UnexpectedBangOperator,
+	UnexpectedBang,
 	UnexpectedOperator
 };
 const ValidateLiteralError = error{
@@ -79,7 +81,7 @@ const ParseIterator = struct {
 		if (nx.matched == 0) return .{nx.item, null};
 
 		if (nx.item[nx.item.len - 1] == '!') switch (nx.matched) {
-			'<', '>' => return NextAdjustedError.UnexpectedBangOperator,
+			'<', '>' => return NextAdjustedError.UnexpectedBang,
 			'=' => {
 				const buf = nx.item[0..nx.item.len - 1];
 				return .{buf, .neq};
@@ -123,6 +125,7 @@ const ParseState = enum(u8) {
 /// into consideration.
 /// Logs on error.
 pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bool {
+	std.debug.print("TODO parsing '{s}'\n", .{expr});
 	const value: MacroInt = parseGates(expr, ctx) catch |e| {
 		switch (e) {
 			ParseError.DoubleEquals =>
@@ -135,7 +138,7 @@ pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bo
 			ParseError.UndefinedMacro =>
 				log.errWithLineNr(linenr,
 					"Undefined macro found! (You see this error because of --safe)", .{}),
-			ParseError.UnexpectedBangOperator =>
+			ParseError.UnexpectedBang =>
 				log.errWithLineNr(linenr, "Unexpected operator after '!' !", .{}),
 			ParseError.UnexpectedExpression =>
 				log.errWithLineNr(linenr, "Expected operator, found expression!", .{}),
@@ -147,23 +150,24 @@ pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bo
 				log.errWithLineNr(linenr,
 					\\Unrepresentable number found!
 					\\Only numbers from {d} to {d} are supported!
-					, .{std.math.minInt(MacroInt), std.math.maxInt(MacroInt)})
+					, .{minInt(MacroInt), maxInt(MacroInt)})
 		}
 		return e;
 	};
+	std.debug.print("result is '{d}'\n", .{@intFromBool(value != 0)});
 	return value != 0;
 }
 
 test parse {
-	const gpa = std.testing.gpa;
+	const gpa = std.testing.allocator;
 	const io = std.testing.io;
 
 	const fns = struct {
 		fn expectTruthy(expr: []const u8, ctx: *const Context) !void {
-			return try std.testing.expectEqual(true, parse(expr, 1, ctx));
+			return try std.testing.expect(try parse(expr, 1, ctx));
 		}
 		fn expectFalsy(expr: []const u8, ctx: *const Context) !void {
-			return try std.testing.expectEqual(false, parse(expr, 1, ctx));
+			return try std.testing.expect(!try parse(expr, 1, ctx));
 		}
 		fn expectError(e: ParseError, expr: []const u8, ctx: *const Context) !void {
 			return try std.testing.expectError(e, parse(expr, 1, ctx));
@@ -173,11 +177,13 @@ test parse {
 	const expectFalsy = fns.expectFalsy;
 	const expectError = fns.expectError;
 
+	const allocPrint = std.fmt.allocPrint;
+
 	log.setup(io);
 	defer log.stderr.flush() catch {};
 
-	var ctx = Context.init(gpa);
-	defer ctx.deinit(io);
+	var ctx = Context.minimal(gpa);
+	defer ctx.macros.deinit();
 
 	try ctx.macros.put("true", 1);
 	try ctx.macros.put("ft", 42);
@@ -231,6 +237,7 @@ test parse {
 	try expectTruthy("(true > b) | (c & d)", &ctx);
 	try expectTruthy("1\t<\t2\t<\t3", &ctx);
 	try expectTruthy("1\t< 2\t< 3", &ctx);
+	try expectTruthy("a <! b", &ctx);
 
 	try expectFalsy("0", &ctx);
 	try expectFalsy("-0", &ctx);
@@ -238,7 +245,7 @@ test parse {
 	try expectFalsy("!ft", &ctx);
 	try expectFalsy("false", &ctx);
 	try expectFalsy("(false)", &ctx);
-	try expectFalsy("неверно");
+	try expectFalsy("неверно", &ctx);
 	try expectFalsy("( 0 )", &ctx);
 	try expectFalsy("( false )", &ctx);
 	try expectFalsy("false | false", &ctx);
@@ -249,7 +256,6 @@ test parse {
 	try expectFalsy("1<3<2", &ctx);
 	try expectFalsy("false | false & false", &ctx);
 	try expectFalsy("false & (true | true)", &ctx);
-	try expectFalsy("a <! b", &ctx);
 	try expectFalsy("5 > 2 & 1 & 0", &ctx);
 
 	const DoubleEquals = ParseError.DoubleEquals;
@@ -266,13 +272,13 @@ test parse {
 	try expectError(UnclosedParenthesis, "(1 = true) = false)", &ctx);
 	try expectError(UnclosedParenthesis, "(((true))", &ctx);
 
-	const UnexpectedBangOperator = ParseError.UnexpectedBangOperator;
-	try expectError(UnexpectedBangOperator, "a!", &ctx);
-	try expectError(UnexpectedBangOperator, "a!b", &ctx);
-	try expectError(UnexpectedBangOperator, "a ! b", &ctx);
-	try expectError(UnexpectedBangOperator, "a|!b", &ctx);
-	try expectError(UnexpectedBangOperator, "a|!|b", &ctx);
-	try expectError(UnexpectedBangOperator, "a !! b", &ctx);
+	const UnexpectedBang = ParseError.UnexpectedBang;
+	try expectError(UnexpectedBang, "a!", &ctx);
+	try expectError(UnexpectedBang, "a!b", &ctx);
+	try expectError(UnexpectedBang, "a ! b", &ctx);
+	try expectError(UnexpectedBang, "a|!b", &ctx);
+	try expectError(UnexpectedBang, "a|!|b", &ctx);
+	try expectError(UnexpectedBang, "a !! b", &ctx);
 
 	const UnexpectedOperator = ParseError.UnexpectedOperator;
 	try expectError(UnexpectedOperator, "true < = false", &ctx);
@@ -344,14 +350,14 @@ test parse {
 	const bits: u32 = @typeInfo(MacroInt).int.bits;
 	const LargerInt = @Int(.signed, bits +| 1);
 
-	const largest = @as(LargerInt, std.math.maxInt(MacroInt) + 1);
-	const smallest = @as(LargerInt, std.math.minInt(MacroInt) - 1);
-	const largest_str = std.fmt.allocPrint(gpa, "{d}", .{largest});
-	const smallest_str = std.fmt.allocPrint(gpa, "{d}", .{smallest});
-	const largest_largest = std.math.maxInt(LargerInt);
-	const smallest_smallest = std.math.minInt(LargerInt);
-	const largest_largest_str = std.fmt.allocPrint(gpa, "{d}", .{largest_largest});
-	const smallest_smallest_str = std.fmt.allocPrint(gpa, "{d}", .{smallest_smallest});
+	const largest = @as(LargerInt, maxInt(MacroInt) + 1);
+	const smallest = @as(LargerInt,minInt(MacroInt) - 1);
+	const largest_str = try allocPrint(gpa, "{d}", .{largest});
+	const smallest_str = try allocPrint(gpa, "{d}", .{smallest});
+	const largest_largest = maxInt(LargerInt);
+	const smallest_smallest = minInt(LargerInt);
+	const largest_largest_str = try allocPrint(gpa, "{d}", .{largest_largest});
+	const smallest_smallest_str = try allocPrint(gpa, "{d}", .{smallest_smallest});
 	defer {
 		gpa.free(largest_str);
 		gpa.free(smallest_str);
