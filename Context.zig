@@ -50,18 +50,27 @@ const keyword_map = std.StaticStringMap(Keyword).initComptime(kvs: {
 
 pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?Self {
 	var result = Self{};
+
 	result.macros = MacroMap.init(gpa);
+	errdefer result.macros.deinit();
 	
 	var input_file: ?File = null;
 	var output_file: ?File = null;
+	errdefer {
+		if (input_file) |file| file.close(io);
+		if (output_file) |file| file.close(io);
+	}
 	
 	const stdin = File.stdin();
 
-	const input_from_pipe: bool = input_from_pipe: {
-		const isatty: bool = stdin.isTty(io) catch return error.System;
-		break :input_from_pipe !isatty;
+	const stdin_given: bool = stdin_given: {
+		const stat = stdin.stat(io) catch return error.System;
+		break :stdin_given switch (stat.kind) {
+			.named_pipe, .file => true,
+			else => false
+		};
 	};
-	if (input_from_pipe) input_file = stdin;
+	if (stdin_given) input_file = stdin;
 	const cwd = std.Io.Dir.cwd();
 
 	var state = FlagState.none;
@@ -150,14 +159,14 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 	}
 
 	result.input = input_file orelse result_input: {
-		if (input_from_pipe) break :result_input stdin;
+		if (stdin_given) break :result_input stdin;
 		log.errWithHelp(
 			"Input must be given as a positional argument or through piping!",
 			.{});
 		return error.User;
 	};
-
 	result.output = output_file orelse File.stdout();
+
 	return result;
 }
 

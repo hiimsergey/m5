@@ -1,5 +1,5 @@
 m5 - a simple conditional line processor
-v0.7.0   GPL-3.0 license
+v0.7.1   GPL-3.0 license
 <https://github.com/hiimsergey/m5>
 
 Usage: m5 [<options>] <input>

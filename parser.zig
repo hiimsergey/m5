@@ -54,7 +54,7 @@ const ParseIterator = struct {
 				i += try findCloseParen(self.expr[i..]);
 				continue;
 			}
-			if (std.mem.containsAtLeastScalar(u8, self.tokens, 1, self.expr[i])) {
+			if (std.mem.containsAtLeastScalar(u8, self.tokens, self.expr[i], 1)) {
 				defer self.expr = self.expr[i + 1..];
 				return .{ .item = self.expr[0..i], .matched = self.expr[i] };
 			}
@@ -364,6 +364,8 @@ test parse {
 	try expectError(UnrepresentableNumber, largest_largest_str, &ctx);
 	try expectError(UnrepresentableNumber, smallest_smallest_str, &ctx);
 }
+
+// TODO NOW DEBUG m5 if alice | bob
 
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	if (a.trimWStart(expr).len == 0) return ParseError.Empty;
