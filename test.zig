@@ -43,7 +43,7 @@ fn expectCommandFile(
 	ret: u8,
 	expected_output: []const u8) !void
 {
-	const string = std.fmt.comptimePrint(fmt, .{m5, fake_file_path});
+	const string = std.fmt.comptimePrint(fmt, .{m5, in_file_path, out_file_path});
 	try expectCommandRaw(.file, string, ret, expected_output);
 }
 
@@ -567,5 +567,7 @@ test "writing to output file" {
 		\\m5 end
 		\\
 	);
-	try expectCommandFile("{s} {s} -foo", 0, "hi alice\n");
+	try expectCommandFile("{s} {s} {s} -d alice", 0, "hi alice\n");
+	try expectCommandFile("{s} {s} -d alice {s}", 0, "hi alice\n");
+	try expectCommandFile("{s} -d alice {s} {s}", 0, "hi alice\n");
 }
