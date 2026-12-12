@@ -1,6 +1,6 @@
 const std = @import("std");
-const a = @import("alias.zig");
 const log = @import("log.zig");
+const str = @import("string.zig");
 
 const CompareOperator = std.math.CompareOperator;
 const Context = @import("Context.zig");
@@ -30,7 +30,11 @@ const ParseError = NextAdjustedError || TermValueError;
 const ParseIterator = struct {
 	const Next = struct {
 		item: []const u8,
-		matched: u8
+		matched: ?u8
+	};
+	const NextAdjusted = struct {
+		item: []const u8,
+		op: ?CompareOperator
 	};
 
 	expr: []const u8,
@@ -42,13 +46,14 @@ const ParseIterator = struct {
 
 	/// If not null, returns next item in the iterator, respecting parentheses and matched
 	/// token.
+	/// Advances the start of `self.expr`.
 	/// Returns null if `self.condition` was iterated through completely.
 	/// Returns `error.UnclosedParenthesis` if expression contains unclosed opening
 	/// parenthesis.
 	/// Does not log.
 	fn next(self: *ParseIterator) error{UnclosedParenthesis}!?Next {
+		self.expr = str.trimWStart(self.expr);
 		if (self.expr.len == 0) return null;
-		self.expr = a.trimWStart(self.expr);
 
 		var i: usize = 0;
 		while (i < self.expr.len) : (i += 1) {
@@ -62,62 +67,108 @@ const ParseIterator = struct {
 			}
 		}
 
-		// In the case that we're returning the whole remaining string, we will not need
-		// the token and thus return 0 as a decoy value.
-		// (?u8 would take up more space, as of now :pensive:)
 		defer self.expr = "";
-		return .{ .item = self.expr, .matched = 0 };
+		return .{ .item = self.expr, .matched = null };
 	}
 
 	/// Instead of returning an item and the matched token, this function looks
 	/// forward and alters the upcoming string to determine the correct comparison
 	/// operator.
-	fn nextAdjusted(self: *ParseIterator)
-		NextAdjustedError!struct {[]const u8, ?CompareOperator}
-	{
+	fn nextCmp(self: *ParseIterator) NextAdjustedError!?NextAdjusted {
 		std.debug.print("TODO running nextAdjusted on '{s}'\n", .{self.expr});
-		assert(a.eql(self.tokens, "<>="));
+		assert(str.eql(self.tokens, "<>!="));
 
-		const nx: ParseIterator.Next = (try self.next()).?;
+		const nx: Next = (try self.next()) orelse return null;
 		std.debug.print("TODO continuing nextAdjusted with '{s}'\n", .{nx.item});
-		if (nx.item.len == 0) return NextAdjustedError.UnexpectedOperator;
-		// If the entire slice was returned, pass it forth.
+		if (nx.item.len == 0 and nx.matched == null) std.process.exit(68); // TODO NOW
+		if (nx.item.len == 0) return try self.handleEmptyNextAdjustedItem(nx.matched.?);
 		std.debug.print("TODO running? nextAdjusted with '{s}'\n", .{nx.item});
-		if (nx.matched == 0) {
-			if (nx.item[nx.item.len - 1] == '!') return NextAdjustedError.UnexpectedBang;
-			return .{nx.item, null};
-		}
 
-		if (nx.item[nx.item.len - 1] == '!') switch (nx.matched) {
-			'<', '>' => return NextAdjustedError.UnexpectedBang,
-			'=' => {
-				const buf = nx.item[0..nx.item.len - 1];
-				return .{buf, .neq};
-			},
-			// TODO CONSIDER handling '!'
-			else => unreachable
-		};
-		switch (nx.matched) {
+		if (nx.matched) |matched| switch (matched) {
 			'<' => {
 				if (self.expr[0] == '=') {
 					self.expr = self.expr[1..];
-					return .{nx.item, .lte};
+					return .{ .item = nx.item, .op = .lte };
 				}
-				return .{nx.item, .lt};
+				return .{ .item = nx.item, .op = .lt };
 			},
 			'>' => {
 				if (self.expr[0] == '=') {
 					self.expr = self.expr[1..];
-					return .{nx.item, .gte};
+					return .{ .item = nx.item, .op = .gte };
 				}
-				return .{nx.item, .gt};
+				return .{ .item = nx.item, .op = .gt };
+			},
+			'!' => {
+				if (self.expr[0] != '=') return NextAdjustedError.UnexpectedBang;
+				self.expr = self.expr[1..];
+				return .{ .item = nx.item, .op = .neq };
 			},
 			'=' => {
 				if (self.expr[0] == '=') return NextAdjustedError.DoubleEquals;
-				return .{nx.item, .eq};
+				return .{ .item = nx.item, .op = .eq };
 			},
 			else => unreachable
+		} else {
+			return .{ .item = nx.item, .op = null };
 		}
+	}
+
+	fn handleEmptyNextAdjustedItem(self: *ParseIterator, matched: u8)
+		NextAdjustedError!NextAdjusted
+	{
+		if (matched != '!' or self.expr[0] == '=')
+			return NextAdjustedError.UnexpectedOperator;
+
+		const start: [*]const u8 =
+			str.extendStart(self.expr, @sizeOf(@TypeOf(matched))).ptr;
+		var nx = ParseIterator.Next{
+			.item = undefined,
+			.matched = matched
+		};
+		std.debug.print("TODO starting off with '{c}'\n", .{matched});
+
+		while (true) {
+			nx = try self.next() orelse return switch (nx.matched.?) {
+				'!' => NextAdjustedError.UnexpectedBang,
+				'<', '>', '=' => NextAdjustedError.UnexpectedOperator,
+				else => {
+					std.debug.print("TODO matched against '{c}' ({d})\n", .{nx.matched.?, nx.matched.?});
+					unreachable;
+				}
+			};
+			std.debug.print("TODO now at '{?c} (item len of {d})'\n", .{nx.matched, nx.item.len});
+
+			if (self.expr.len == 0) continue;
+
+			if (nx.item.len == 0) switch (nx.matched.?) {
+				'!' => continue,
+				'<', '>', '=' => return NextAdjustedError.UnexpectedOperator,
+				else => unreachable
+			};
+
+			const item = start[0..self.expr.ptr - start - 1];
+
+			if (nx.matched.? == '=') return .{ .item = item, .op = .eq };
+
+			if (self.expr[0] == '=') {
+				const op: CompareOperator = switch (nx.matched.?) {
+					'<' => .lte,
+					'>' => .gte,
+					'!' => .neq,
+					else => unreachable
+				};
+				self.expr = self.expr[1..];
+				return .{ .item = item, .op = op };
+			}
+			return switch (nx.matched.?) {
+				'!' => NextAdjustedError.UnexpectedBang,
+				'<' => .{ .item = item, .op = .lt },
+				'>' => .{ .item = item, .op = .gt },
+				else => unreachable
+			};
+		}
+		unreachable;
 	}
 };
 
@@ -212,6 +263,7 @@ test parse {
 	try expectTruthy("true = true", &ctx);
 	try expectTruthy("true=true", &ctx);
 	try expectTruthy("!false", &ctx);
+	try expectTruthy("true & !false", &ctx);
 	try expectTruthy("true | true", &ctx);
 	try expectTruthy("true | false", &ctx);
 	try expectTruthy("false | true", &ctx);
@@ -239,6 +291,7 @@ test parse {
 	try expectTruthy("(27) > (1)", &ctx);
 	try expectTruthy("1 < 2 < 3", &ctx);
 	try expectTruthy("(true = true)", &ctx);
+	try expectTruthy("!true != !false", &ctx);
 	try expectTruthy("(true = true) = (false = false)", &ctx);
 	try expectTruthy("(true = true) = (!false = !false)", &ctx);
 	try expectTruthy("(true = !false) = (!false = true)", &ctx);
@@ -293,15 +346,26 @@ test parse {
 	try expectError(UnexpectedOperator, "true < = false", &ctx);
 	try expectError(UnexpectedOperator, "& a", &ctx);
 	try expectError(UnexpectedOperator, "a &", &ctx);
+	try expectError(UnexpectedOperator, "&a", &ctx);
+	try expectError(UnexpectedOperator, "a&", &ctx);
 	try expectError(UnexpectedOperator, "a |", &ctx);
-	try expectError(UnexpectedOperator, "& a", &ctx);
 	try expectError(UnexpectedOperator, "| a", &ctx);
+	try expectError(UnexpectedOperator, "a|", &ctx);
+	try expectError(UnexpectedOperator, "|a", &ctx);
 	try expectError(UnexpectedOperator, "a =", &ctx);
+	try expectError(UnexpectedOperator, "a=", &ctx);
 	try expectError(UnexpectedOperator, "= a", &ctx);
+	try expectError(UnexpectedOperator, "=a", &ctx);
 	try expectError(UnexpectedOperator, "a !=", &ctx);
 	try expectError(UnexpectedOperator, "!= a", &ctx);
 	try expectError(UnexpectedOperator, "a &| b", &ctx);
 	try expectError(UnexpectedOperator, "a & & b", &ctx);
+	try expectError(UnexpectedOperator, "< a", &ctx);
+	try expectError(UnexpectedOperator, "a <", &ctx);
+	try expectError(UnexpectedOperator, "a >", &ctx);
+	try expectError(UnexpectedOperator, "<a", &ctx);
+	try expectError(UnexpectedOperator, "a<", &ctx);
+	try expectError(UnexpectedOperator, "a>", &ctx);
 	try expectError(UnexpectedOperator, "a << b", &ctx);
 	try expectError(UnexpectedOperator, "a < < b", &ctx);
 	try expectError(UnexpectedOperator, "a >> b", &ctx);
@@ -311,7 +375,6 @@ test parse {
 	try expectError(UnexpectedOperator, "a <=> b", &ctx);
 	try expectError(UnexpectedOperator, "a => b", &ctx);
 	try expectError(UnexpectedOperator, "1 < 2 < 3 <", &ctx);
-	try expectError(UnexpectedOperator, "< 1", &ctx);
 
 	const Empty = ParseError.Empty;
 	try expectError(Empty, "", &ctx);
@@ -381,17 +444,17 @@ test parse {
 }
 
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
-	if (a.trimWStart(expr).len == 0) return ParseError.Empty;
+	if (str.trimWStart(expr).len == 0) return ParseError.Empty;
 
 	var it = ParseIterator.init(expr, "&|");
-	var result: MacroInt, var matched: u8 = result: {
+	var result: MacroInt, var matched: ?u8 = result_matched: {
 		const nx: ParseIterator.Next = (try it.next()).?;
-		break :result .{try parseCmp(nx.item, ctx), nx.matched};
+		break :result_matched .{try parseCmp(nx.item, ctx), nx.matched};
 	};
 
 	while (try it.next()) |next| {
 		const parse_result: MacroInt = try parseCmp(next.item, ctx);
-		result = switch (matched) {
+		result = switch (matched.?) {
 			'&' => @intFromBool((result != 0) and (parse_result != 0)),
 			'|' => @intFromBool((result != 0) or (parse_result != 0)),
 			else => unreachable
@@ -405,14 +468,20 @@ fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	std.debug.print("parseCmp: '{s}'\n", .{expr});
 	assert(expr.len > 0);
-	var it = ParseIterator.init(expr, "<>=");
+	var it = ParseIterator.init(expr, "<>!=");
 
-	const lhs_buf: []const u8, const maybe_cmp: ?CompareOperator = try it.nextAdjusted();
+	const lhs_buf: []const u8, const maybe_cmp: ?CompareOperator = lhs_buf_maybe_cmp: {
+		const nx = (try it.nextCmp()).?;
+		break :lhs_buf_maybe_cmp .{nx.item, nx.op};
+	};
 	var lhs: MacroInt = try termValue(lhs_buf, ctx);
 	var cmp: CompareOperator = maybe_cmp orelse return lhs;
 
 	while (true) {
-		const slice: []const u8, const new_cmp: ?CompareOperator = try it.nextAdjusted();
+		const slice: []const u8, const new_cmp: ?CompareOperator = slice_new_cmp: {
+			const nx = (try it.nextCmp()).?;
+			break :slice_new_cmp .{nx.item, nx.op};
+		};
 		const rhs: MacroInt = try termValue(slice, ctx);
 		const holds: bool = switch (cmp) {
 			.lt => lhs < rhs,
@@ -451,10 +520,9 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 		if (e == error.Overflow) return TermValueError.UnrepresentableNumber;
 		try validateTerm(term_trimmed);
 
-		break :value ctx.macros.get(term_trimmed) orelse {
-			if (ctx.safe) return TermValueError.UndefinedMacro;
-			break :value 0;
-		};
+		if (ctx.macros.get(term_trimmed)) |result| break :value result;
+		if (ctx.safe) return TermValueError.UndefinedMacro;
+		break :value 0;
 	};
 
 	if (negate) return @intFromBool(value == 0);
@@ -473,6 +541,7 @@ fn validateTerm(term: []const u8) ValidateLiteralError!void {
 }
 
 /// Returns index of corresponding closing parenthesis to the first opening one.
+/// Assert that `buf` starts with `(`.
 /// Returns `error.UnclosedParenthesis` if there is no closing parenthesis.
 /// Does not log.
 fn findCloseParen(buf: []const u8) error{UnclosedParenthesis}!usize {

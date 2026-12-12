@@ -1,6 +1,6 @@
 const std = @import("std");
-const a = @import("alias.zig");
 const log = @import("log.zig");
+const str = @import("string.zig");
 
 const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
@@ -15,7 +15,7 @@ pub fn readDefinition(flag: []const u8) error{User}!struct {[]const u8, MacroInt
 			break :kv .{flag, 1};
 
 		const key = flag[0..eq_index];
-		const value_buf: []const u8 = a.trimWEnd(flag[eq_index + 1..]);
+		const value_buf: []const u8 = str.trimWEnd(flag[eq_index + 1..]);
 		const value = std.fmt.parseInt(MacroInt, value_buf, 10) catch |e| {
 			switch (e) {
 				error.Overflow => log.err(

@@ -1,8 +1,8 @@
 const std = @import("std");
-const a = @import("alias.zig");
 const flags = @import("flags.zig");
 const log = @import("log.zig");
 const parser = @import("parser.zig");
+const str = @import("string.zig");
 
 const Args = std.process.Args;
 const Allocator = std.mem.Allocator;
@@ -125,17 +125,17 @@ pub fn init(gpa: Allocator, io: Io, args: *Args.Iterator) error{System, User}!?S
 			log.errWithHelp("Unexpected additional positional argument '{s}'!", .{arg});
 			return error.User;
 		}
-		else if (a.eql(arg[1..], "-help")) {
+		else if (str.eql(arg[1..], "-help")) {
 			File.stdout().writeStreamingAll(io, help_text) catch {};
 			return null;
 		}
 		// When encountering undefined macros, exit with error
-		else if (a.eql(arg[1..], "-safe")) {
+		else if (str.eql(arg[1..], "-safe")) {
 			// Shoutout to @MrMineDe for forcing me to implement this feature
 			result.safe = true;
 		}
-		else if (a.eql(arg, "-p")) { state = .prefix; continue; }
-		else if (a.eql(arg, "-d")) { state = .define; continue; }
+		else if (str.eql(arg, "-p")) { state = .prefix; continue; }
+		else if (str.eql(arg, "-d")) { state = .define; continue; }
 		else {
 			log.errWithHelp("Invalid flag '{s}'!", .{arg});
 			return error.User;
@@ -215,8 +215,8 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 			if (written == 0 and reader.seek == reader.end) break;
 
 			const line = allocating.written();
-			const line_trimmed = a.trimWStart(line);
-			if (!a.startsWith(line_trimmed, self.prefix_buf[0..self.prefix_len])) {
+			const line_trimmed = str.trimWStart(line);
+			if (!str.startsWith(line_trimmed, self.prefix_buf[0..self.prefix_len])) {
 				if (state == .write)
 					writer.print("{s}\n", .{line}) catch return error.System;
 				continue;
@@ -240,7 +240,7 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 				scope += 1;
 				switch (state) {
 					.write => {
-						const expr = a.trimWStart(cmd)["if".len..];
+						const expr = str.trimWStart(cmd)["if".len..];
 						const parse_result: bool =
 							parser.parse(expr, linenr, self) catch
 							return error.User;
@@ -263,14 +263,14 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 							state = .write;
 							continue;
 						};
-						if (!a.eql(subkeyword, "if")) {
+						if (!str.eql(subkeyword, "if")) {
 							log.errWithLineNr(linenr,
 								"'else' expects nothing or 'if', found '{s}'!",
 								.{subkeyword});
 							return error.User;
 						}
 
-						const expr = a.trimWEnd(cmd[it.index..]);
+						const expr = str.trimWEnd(cmd[it.index..]);
 						if (expr.len == 0) {
 							log.errWithLineNr(linenr,
 								"'else if' clause expects expression!", .{});
