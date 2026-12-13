@@ -20,7 +20,9 @@ const TermValueError = error{
 	UndefinedMacro,
 	UnrepresentableNumber
 } || ValidateLiteralError;
-const ParseError = ParseIterator.NextCmpError || TermValueError;
+const ParseError = error{UnexpectedOperator}
+	|| ParseIterator.NextCmpError
+	|| TermValueError;
 
 /// State variant describing the current location in character-by-character expression
 /// parsing
@@ -35,7 +37,6 @@ const ParseState = enum(u8) {
 /// into consideration.
 /// Logs on error.
 pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bool {
-	//std.debug.print("TODO parsing '{s}'\n", .{expr});
 	const value: MacroInt = parseGates(expr, ctx) catch |e| {
 		switch (e) {
 			ParseError.DoubleEquals =>
@@ -45,11 +46,15 @@ pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bo
 			ParseError.Empty =>
 				log.errWithLineNr(linenr,
 					"Expected expression, found empty literal!", .{}),
-			ParseError.UndefinedMacro =>
+			ParseError.UndefinedMacro => {
+				assert(ctx.safe);
 				log.errWithLineNr(linenr,
-					"Undefined macro found! (You see this error because of --safe)", .{}),
+					\\Undefined macro found!
+					\\(You see this error because of --safe)
+					, .{});
+			},
 			ParseError.UnexpectedBang =>
-				log.errWithLineNr(linenr, "Unexpected operator after '!' !", .{}),
+				log.errWithLineNr(linenr, "Unexpected '!' character!", .{}),
 			ParseError.UnexpectedExpression =>
 				log.errWithLineNr(linenr, "Expected operator, found expression!", .{}),
 			ParseError.UnexpectedOperator =>
@@ -238,7 +243,7 @@ test parse {
 	try expectError(Empty, "((((()))))", &ctx);
 	try expectError(Empty, "() ()", &ctx);
 	try expectError(Empty, "()()()", &ctx);
-	try expectError(Empty, "())", &ctx); // TODO NOTE MOVED from rparen
+	try expectError(Empty, "())", &ctx);
 
 	const UnexpectedExpression = ParseError.UnexpectedExpression;
 	try expectError(UnexpectedExpression, "a b", &ctx);
@@ -249,7 +254,7 @@ test parse {
 	try expectError(UnexpectedExpression, "a - b", &ctx);
 	try expectError(UnexpectedExpression, "a +- b", &ctx);
 	try expectError(UnexpectedExpression, "(a | b) = (c & d | (e + f))", &ctx);
-	try expectError(UnexpectedExpression, "a | b  )", &ctx); // TODO NOTE MOVED from rparen
+	try expectError(UnexpectedExpression, "a | b  )", &ctx);
 
 	const UnexpectedRparen = ParseError.UnexpectedRparen;
 	try expectError(UnexpectedRparen, ")", &ctx);
@@ -296,8 +301,6 @@ test parse {
 }
 
 fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
-	std.debug.print("TODO parseGates '{s}' (len {d})\n", .{expr, expr.len});
-
 	var it = ParseIterator.init(expr, "&|");
 	var result: MacroInt, var matched: ?u8 = result_matched: {
 		const nx: ParseIterator.Next = try it.next() orelse return ParseError.Empty;
@@ -321,15 +324,12 @@ fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 
 // TODO FINAL document the cmp behavior (like a<b<c)
 fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
-	std.debug.print("parseCmp: '{s}' (len {d})\n", .{expr, expr.len});
 	assert(expr.len > 0);
 	var it = ParseIterator.init(expr, "<>!=");
 
 	const lhs_buf: []const u8, const maybe_cmp: ?CompareOperator = lhs_buf_maybe_cmp: {
-		// TODO FINAL CONSIDER on null case, return unexpected-operator and remove this
-		// error's handling from nextCmp
-		const nx = try it.nextCmp() orelse return ParseError.UnexpectedOperator;
-		std.debug.print("    TODO nextCmp is '{s}' (len {d})\n", .{nx.item, nx.item.len});
+		const nx = (try it.nextCmp()).?;
+		if (nx.item.len == 0) return ParseError.UnexpectedOperator;
 		break :lhs_buf_maybe_cmp .{nx.item, nx.op};
 	};
 	var lhs: MacroInt = try termValue(lhs_buf, ctx);
@@ -337,11 +337,9 @@ fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 
 	while (true) {
 		const slice: []const u8, const new_cmp: ?CompareOperator = slice_new_cmp: {
-			// TODO FINAL CONSIDER on null case, return unexpected-operator and remove this
-			// error's handling from nextCmp
-			const nx = try it.nextCmp() orelse return ParseError.UnexpectedOperator;
-			std.debug.print("    TODO nextCmp is '{s}'\n", .{nx.item});
-			break :slice_new_cmp .{nx.item, nx.op};
+			if (try it.nextCmp()) |nx|
+				if (nx.item.len > 0) break :slice_new_cmp .{nx.item, nx.op};
+			return ParseError.UnexpectedOperator;
 		};
 		const rhs: MacroInt = try termValue(slice, ctx);
 		const holds: bool = switch (cmp) {
@@ -364,7 +362,6 @@ fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 /// Given context `ctx`, evaluates `term` to a numeric value.
 /// On error, returns one of the values in `TermValueError`.
 fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
-	std.debug.print("termValue: '{s}' (len {d})\n", .{term, term.len});
 	assert(term.len > 0);
 	if (term[0] == '(') {
 		const parens_unwrapped: []const u8 = str.unwrapParens(term);
@@ -374,16 +371,13 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 	const trim_nots = std.mem.trimStart(u8, term, "!");
 	const negate: bool = (term.len - trim_nots.len) % 2 == 1;
 	const term_trimmed = std.mem.trim(u8, trim_nots, &std.ascii.whitespace);
-	std.debug.print("    termValue/trimed: '{s}' (len {d})\n", .{term_trimmed, term_trimmed.len});
 
 	const value = std.fmt.parseInt(MacroInt, term_trimmed, 10)
 		catch |e|
 	value: switch (e) {
 		ParseIntError.Overflow => return TermValueError.UnrepresentableNumber,
 		ParseIntError.InvalidCharacter => {
-			std.debug.print("TODO '{s}' (len {d}) is nan\n", .{term_trimmed, term_trimmed.len});
 			try validateTerm(term_trimmed);
-
 			if (ctx.macros.get(term_trimmed)) |result| break :value result;
 			if (ctx.safe) return TermValueError.UndefinedMacro;
 			break :value 0;
