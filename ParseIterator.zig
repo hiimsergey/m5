@@ -4,6 +4,8 @@ const str = @import("string.zig");
 const CompareOperator = std.math.CompareOperator;
 const Self = @This();
 
+const assert = std.debug.assert;
+
 pub const Next = struct {
 	item: []const u8,
 	matched: ?u8
@@ -43,7 +45,10 @@ pub fn next(self: *Self) error{UnclosedParenthesis}!?Next {
 		}
 	}
 
-	defer self.expr = str.dropStart(self.expr, self.expr.len);
+	defer {
+		self.expr = self.expr[self.expr.len..];
+		assert(self.expr.len == 0); // TODO REMOVE
+	}
 	return .{ .item = self.expr, .matched = null };
 }
 
@@ -55,27 +60,27 @@ pub const NextCmpError = error{
 };
 
 pub fn nextCmp(self: *Self) NextCmpError!?NextCmp {
-	std.debug.assert(str.eql(self.tokens, "<>!="));
+	assert(str.eql(self.tokens, "<>!="));
 
 	var item: []const u8 = self.expr[0..0];
 
 	while (true) {
 		const nx: Next = try self.next() orelse return null;
-		item.len += nx.item.len;
+		item.len = nx.item.ptr + nx.item.len - item.ptr;
+		item = str.trimWStart(item);
+		std.debug.print("        TODO regular nx is '{s}' (matched '{?c}') (item is '{s}' of len {d})\n", .{nx.item, nx.matched, item, item.len});
 
 		const matched = nx.matched orelse return .{ .item = item, .op = null };
 
-		if (str.trimWStart(item).len == 0) return switch (matched) {
+		if (str.trimWStart(item).len == 0) switch (matched) {
 			'!' => {
 				if (self.expr.len == 0) return NextCmpError.UnexpectedBang;
 				if (self.expr[0] != '=') continue;
-				return NextCmpError.UnexpectedBang;
+				return NextCmpError.UnexpectedOperator;
 			},
-			'<', '>', '=' => NextCmpError.UnexpectedOperator,
+			'<', '>', '=' => return NextCmpError.UnexpectedOperator,
 			else => unreachable
 		};
-
-		if (matched == '=') return NextCmpError.UnexpectedOperator;
 
 		if (self.expr.len == 0) return switch (matched) {
 			'!' => NextCmpError.UnexpectedBang,
@@ -84,6 +89,8 @@ pub fn nextCmp(self: *Self) NextCmpError!?NextCmp {
 		};
 
 		if (self.expr[0] == '=') {
+			if (matched == '=') return NextCmpError.DoubleEquals;
+
 			self.expr = self.expr[1..];
 			const op: CompareOperator = switch (matched) {
 				'!' => .neq,
@@ -98,6 +105,7 @@ pub fn nextCmp(self: *Self) NextCmpError!?NextCmp {
 			'!' => NextCmpError.UnexpectedBang,
 			'<' => .{ .item = item, .op = .lt },
 			'>' => .{ .item = item, .op = .gt },
+			'=' => .{ .item = item, .op = .eq },
 			else => unreachable
 		};
 	}

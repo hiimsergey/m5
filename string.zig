@@ -26,14 +26,6 @@ pub fn trimWEnd(buf: []const u8) []const u8 {
 	return std.mem.trimEnd(u8, buf, &whitespace);
 }
 
-// TODO FINAL CONSIDER
-/// Returns a slice whose pointer is set off from `buf`'s by `n` bytes and len decreased
-/// by `n` accordingly.
-/// Resulting slice cannot have a length lower than zero.
-pub fn dropStart(buf: []const u8, n: usize) []const u8 {
-	return (buf.ptr + n)[0..buf.len -| n];
-}
-
 /// Returns index of corresponding closing parenthesis to the first opening one.
 /// Assert that `buf` starts with `(`.
 /// Returns `error.UnclosedParenthesis` if there is no closing parenthesis.
