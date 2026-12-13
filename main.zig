@@ -1,10 +1,11 @@
 const std = @import("std");
+const file_parser = @import("file_parser.zig");
+const flags = @import("flags.zig");
 const log = @import("log.zig");
 const str = @import("string.zig");
 
 const Init = std.process.Init;
 const Context = @import("Context.zig");
-const File = std.Io.File;
 const MacroInt = Context.MacroInt;
 
 pub fn main(init: Init) u8 {
@@ -29,15 +30,16 @@ fn realMain(init: Init) error{User, System}!void {
 	defer args.deinit();
 	_ = args.skip(); // Skips executable name
 
-	var ctx = try Context.init(gpa, io, &args) orelse return;
-	defer ctx.deinit(io);
+	var ctx = Context.init(gpa);
+	defer ctx.macros.deinit();
+	_ = try flags.readFlags(io, &ctx, &args) or return;
+	defer ctx.closeFiles(io);
 
 	// This is where the fun begins!
-	try ctx.run(gpa, io);
+	try file_parser.parse(gpa, io, &ctx);
 }
 
 test {
-	_ = @import("parser.zig");
-	_ = @import("string.zig");
+	_ = @import("expr_parser.zig");
 	_ = @import("test.zig");
 }

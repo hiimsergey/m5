@@ -1,9 +1,9 @@
 m5 - a simple conditional line processor
-v0.7.1   GPL-3.0 license
+v1.0.0   GPL-3.0 license
 <https://github.com/hiimsergey/m5>
 
-Usage: m5 [<options>] <input>
-    or m5 [<options>] <input>             (output is stdout)
+Usage: m5 [<options>] <input> <output>
+    or m5 [<options>] <input>           (output is stdout)
 
 Options:
   --help               print this message

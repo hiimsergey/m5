@@ -1,6 +1,4 @@
 const std = @import("std");
-/// Standard function wrappers.
-const self = @This();
 
 const whitespace = std.ascii.whitespace;
 

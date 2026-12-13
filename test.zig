@@ -13,6 +13,7 @@ const in_file_path = test_dir_path ++ sep_str ++ "test.txt";
 const out_file_path = test_dir_path ++ sep_str ++ "out.txt";
 const fake_file_path = test_dir_path ++ sep_str ++ "fake.txt";
 const buf_len = 1024;
+
 var in_file: Io.File = undefined;
 var in_file_writer: Io.File.Writer = undefined;
 var in_file_writer_buf: [buf_len]u8 = undefined;
@@ -545,12 +546,33 @@ test "-d with an integer" {
 	try openInFile();
 	defer in_file.close(io);
 	try expectCommand("{s} {s} -d123", 1, undefined);
+	try expectCommand("{s} {s} -d 123", 1, undefined);
 }
 
 test "-d with a signed integer" {
 	try openInFile();
 	defer in_file.close(io);
 	try expectCommand("{s} {s} -d-123", 1, undefined);
+	try expectCommand("{s} {s} -d -123", 1, undefined);
+}
+
+test "-d with a value" {
+	try openInFile();
+	try setInFile(
+		\\m5 if alice
+		\\hi alice
+		\\m5 else if bob
+		\\hi bob
+		\\m5 end
+		\\
+	);
+	defer in_file.close(io);
+	try expectCommand("{s} {s} -d alice=1", 0, "hi alice\n");
+	try expectCommand("{s} {s} -d alice=0", 0, "");
+	try expectCommand("{s} {s} -d bob=1", 0, "hi bob\n");
+	try expectCommand("{s} {s} -dalice=1", 1, undefined);
+	try expectCommand("{s} {s} -dalice=0", 1, undefined);
+	try expectCommand("{s} {s} -dbob=1", 1, undefined);
 }
 
 test "invalid flag" {

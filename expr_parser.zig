@@ -11,27 +11,10 @@ const ParseIterator = @import("ParseIterator.zig");
 const assert = std.debug.assert;
 const maxInt = std.math.maxInt;
 const minInt = std.math.minInt;
-const ValidateLiteralError = error{
-	Empty,
-	UnexpectedExpression,
-	UnexpectedRparen
-};
-const TermValueError = error{
-	UndefinedMacro,
-	UnrepresentableNumber
-} || ValidateLiteralError;
+
 const ParseError = error{UnexpectedOperator}
 	|| ParseIterator.NextCmpError
 	|| TermValueError;
-
-/// State variant describing the current location in character-by-character expression
-/// parsing
-const ParseState = enum(u8) {
-	in_expression,
-	in_number,
-	expecting_expression,
-	expecting_operator
-};
 
 /// Evaluates given expression to either true or false, taking defined variables in `ctx`
 /// into consideration.
@@ -96,7 +79,7 @@ test parse {
 	log.setup(io);
 	defer log.stderr.flush() catch {};
 
-	var ctx = Context.minimal(gpa);
+	var ctx = Context.init(gpa);
 	defer ctx.macros.deinit();
 
 	try ctx.macros.put("true", 1);
@@ -322,7 +305,6 @@ fn parseGates(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	return result;
 }
 
-// TODO FINAL document the cmp behavior (like a<b<c)
 fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	assert(expr.len > 0);
 	var it = ParseIterator.init(expr, "<>!=");
@@ -359,6 +341,11 @@ fn parseCmp(expr: []const u8, ctx: *const Context) ParseError!MacroInt {
 	return 1;
 }
 
+const TermValueError = error{
+	UndefinedMacro,
+	UnrepresentableNumber
+} || ValidateTermError;
+
 /// Given context `ctx`, evaluates `term` to a numeric value.
 /// On error, returns one of the values in `TermValueError`.
 fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
@@ -388,12 +375,19 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 	return value;
 }
 
+const ValidateTermError = error{
+	Empty,
+	UnexpectedExpression,
+	UnexpectedRparen
+};
+
 /// Returns an error if supposed term contains a syntax error.
-fn validateTerm(term: []const u8) ValidateLiteralError!void {
+fn validateTerm(term: []const u8) ValidateTermError!void {
 	assert(term.len > 0);
+	assert(str.eql(str.trimWEnd(term), term));
 	for (term) |c| switch (c) {
-		' ', '(' => return ValidateLiteralError.UnexpectedExpression,
-		')' => return ValidateLiteralError.UnexpectedRparen,
+		' ', '(' => return ValidateTermError.UnexpectedExpression,
+		')' => return ValidateTermError.UnexpectedRparen,
 		else => continue
 	};
 }
