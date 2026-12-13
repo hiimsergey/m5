@@ -8,6 +8,8 @@ const Init = std.process.Init;
 const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
 
+pub const version = "1.0.1";
+
 pub fn main(init: Init) u8 {
 	log.setup(init.io);
 	defer log.stderr.flush() catch {};

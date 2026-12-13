@@ -32,9 +32,7 @@ pub fn parse(expr: []const u8, linenr: usize, ctx: *const Context) ParseError!bo
 			ParseError.UndefinedMacro => {
 				assert(ctx.safe);
 				log.errWithLineNr(linenr,
-					\\Undefined macro found!
-					\\(You see this error because of --safe)
-					, .{});
+					"Undefined macro found! (You see this error because of --safe)", .{});
 			},
 			ParseError.UnexpectedBang =>
 				log.errWithLineNr(linenr, "Unexpected '!' character!", .{}),

@@ -1,3 +1,4 @@
+const root = @import("root");
 const std = @import("std");
 const log = @import("log.zig");
 const str = @import("string.zig");
@@ -89,8 +90,14 @@ pub fn readFlags(io: Io, ctx: *Context, args: *Args.Iterator) error{System, User
 			log.errWithHelp("Unexpected additional positional argument '{s}'!", .{arg});
 			return error.User;
 		}
+		else if (str.eql(arg[1..], "-version")) {
+			File.stdout().writeStreamingAll(io, root.version) catch {};
+			return false;
+		}
 		else if (str.eql(arg[1..], "-help")) {
-			File.stdout().writeStreamingAll(io, help_text) catch {};
+			File.stdout().writeStreamingAll(
+				io,
+				std.fmt.comptimePrint(help_text, .{root.version})) catch {};
 			return false;
 		}
 		// When encountering undefined macros, exit with error

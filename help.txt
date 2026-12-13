@@ -1,11 +1,12 @@
 m5 - a simple conditional line processor
-v1.0.0   GPL-3.0 license
+v{s}   GPL-3.0 license
 <https://github.com/hiimsergey/m5>
 
 Usage: m5 [<options>] <input> <output>
     or m5 [<options>] <input>           (output is stdout)
 
 Options:
+  --version            print the version string
   --help               print this message
   --safe               exit with error on encountering undefined macro
 
