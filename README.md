@@ -1,6 +1,5 @@
 # m5
 A conditional text transformer, written in Zig.
-
 Intended as a dead-simple alternative to m4.
 
 ## Goals
