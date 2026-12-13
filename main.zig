@@ -38,5 +38,6 @@ fn realMain(init: Init) error{User, System}!void {
 
 test {
 	_ = @import("parser.zig");
+	_ = @import("string.zig");
 	_ = @import("test.zig");
 }

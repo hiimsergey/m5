@@ -223,7 +223,7 @@ pub fn run(self: *Self, gpa: Allocator, io: Io) error{User, System}!void {
 			}
 			break :cmd line_trimmed[self.prefix_len..];
 		};
-		var it = std.mem.tokenizeAny(u8, cmd, " \t");
+		var it = std.mem.tokenizeAny(u8, cmd, std.ascii.whitespace);
 
 		const keyword: []const u8 = it.next() orelse {
 			log.errWithLineNr(linenr,

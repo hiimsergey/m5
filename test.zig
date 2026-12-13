@@ -55,7 +55,7 @@ fn expectCommandRaw(
 {
 	const argv: []const []const u8 = comptime argv: {
 		var result: []const []const u8 = &.{};
-		var it = std.mem.tokenizeAny(u8, string, " \t");
+		var it = std.mem.tokenizeAny(u8, string, std.ascii.whitespace);
 		while (it.next()) |arg| result = result ++ &[_][]const u8{arg};
 		break :argv result;
 	};
