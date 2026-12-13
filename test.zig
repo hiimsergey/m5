@@ -5,6 +5,7 @@ const Io = std.Io;
 const gpa = std.testing.allocator;
 const io = std.testing.io;
 const sep_str = std.fs.path.sep_str;
+const whitespace = std.ascii.whitespace;
 
 const m5 = "zig-out/bin/m5";
 const test_dir_path = ".zig-cache";
@@ -55,7 +56,7 @@ fn expectCommandRaw(
 {
 	const argv: []const []const u8 = comptime argv: {
 		var result: []const []const u8 = &.{};
-		var it = std.mem.tokenizeAny(u8, string, std.ascii.whitespace);
+		var it = std.mem.tokenizeAny(u8, string, &whitespace);
 		while (it.next()) |arg| result = result ++ &[_][]const u8{arg};
 		break :argv result;
 	};

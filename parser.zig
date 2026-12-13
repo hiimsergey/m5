@@ -2,6 +2,7 @@ const std = @import("std");
 const log = @import("log.zig");
 const str = @import("string.zig");
 
+const CompareOperator = std.math.CompareOperator;
 const MacroInt = Context.MacroInt;
 const ParseIntError = std.fmt.ParseIntError;
 const Context = @import("Context.zig");
@@ -361,7 +362,7 @@ fn termValue(term: []const u8, ctx: *const Context) ParseError!MacroInt {
 
 	const trim_nots = std.mem.trimStart(u8, term, "!");
 	const negate: bool = (term.len - trim_nots.len) % 2 == 1;
-	const term_trimmed = std.mem.trim(u8, trim_nots, std.ascii.whitespace);
+	const term_trimmed = std.mem.trim(u8, trim_nots, &std.ascii.whitespace);
 
 	const value = std.fmt.parseInt(MacroInt, term_trimmed, 10)
 		catch |e|

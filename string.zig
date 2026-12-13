@@ -5,7 +5,6 @@ const self = @This();
 const whitespace = std.ascii.whitespace;
 
 const assert = std.debug.assert;
-const expectEqualStrings = std.testing.expectEqualStrings;
 
 /// Wrapper around std.mem.eql
 pub fn eql(a: []const u8, b: []const u8) bool {
@@ -19,23 +18,12 @@ pub fn startsWith(haystack: []const u8, needle: []const u8) bool {
 
 /// Wrapper around std.mem.trimStart
 pub fn trimWStart(buf: []const u8) []const u8 {
-	return std.mem.trimStart(u8, buf, whitespace);
+	return std.mem.trimStart(u8, buf, &whitespace);
 }
 
 /// Wrapper around std.mem.trimEnd
 pub fn trimWEnd(buf: []const u8) []const u8 {
-	return std.mem.trimEnd(u8, buf, whitespace);
-}
-
-// TODO FINAL CONSIDER
-/// Returns a "supers-slice" of `buf` that includes the previous `n` characters.
-/// If preceeding character arent part of a memory region shared by `buf`, reading them
-/// causes undefined behavior.
-pub fn extendStart(buf: []const u8, n: usize) []const u8 {
-	var result = buf;
-	result.ptr -= n;
-	result.len += n;
-	return result;
+	return std.mem.trimEnd(u8, buf, &whitespace);
 }
 
 // TODO FINAL CONSIDER
@@ -44,15 +32,6 @@ pub fn extendStart(buf: []const u8, n: usize) []const u8 {
 /// Resulting slice cannot have a length lower than zero.
 pub fn dropStart(buf: []const u8, n: usize) []const u8 {
 	return (buf.ptr + n)[0..buf.len -| n];
-}
-
-test dropStart {
-	const hi = "Hello, World!";
-
-	for (0..hi.len) |i| {
-		try expectEqualStrings(hi, extendStart(dropStart(hi, i), i));
-		try expectEqualStrings(hi, dropStart(extendStart(hi, i), i));
-	}
 }
 
 /// Returns index of corresponding closing parenthesis to the first opening one.
@@ -78,5 +57,5 @@ pub fn findCloseParen(buf: []const u8) error{UnclosedParenthesis}!usize {
 pub fn unwrapParens(buf: []const u8) []const u8 {
 	assert(buf[0] == '(');
 	const end: usize = findCloseParen(buf) catch unreachable;
-	return std.mem.trim(u8, buf[1..end], whitespace);
+	return std.mem.trim(u8, buf[1..end], &whitespace);
 }
