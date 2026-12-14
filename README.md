@@ -194,7 +194,7 @@ error: line 1: Undefined macro found! (You see this error because of --safe)
 ```
 
 ## Real world example
-Take a look at my own Neovim configuration that I share with my friends [over here](https://github.com/mminl-de/aldivim). Different preferences are guard with m5 if-blocks.
+Take a look at my own Neovim configuration that I share with my friends [over here](https://github.com/mminl-de/aldivim). Different preferences are guarded with m5's if-blocks.
 
 ## Installation
 Your available options to obtain m5 are
