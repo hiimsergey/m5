@@ -8,7 +8,7 @@ const Init = std.process.Init;
 const Context = @import("Context.zig");
 const MacroInt = Context.MacroInt;
 
-pub const version = "1.0.1";
+pub const version = "1.1.0";
 
 pub fn main(init: Init) u8 {
 	log.setup(init.io);
@@ -21,6 +21,7 @@ pub fn main(init: Init) u8 {
 			return 71;
 		}
 	};
+
 	return 0;
 }
 
@@ -33,7 +34,7 @@ fn realMain(init: Init) error{User, System}!void {
 	_ = args.skip(); // Skips executable name
 
 	var ctx = Context.init(gpa);
-	defer ctx.macros.deinit();
+	defer ctx.deinit();
 	_ = try flags.readFlags(io, &ctx, &args) or return;
 	defer ctx.closeFiles(io);
 

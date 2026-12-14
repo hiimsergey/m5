@@ -3,11 +3,14 @@ v{s}   GPL-3.0 license
 <https://github.com/hiimsergey/m5>
 
 Usage: m5 [<options>] <input> <output>
-    or m5 [<options>] <input>           (output is stdout)
+    or m5 [<options>] <input>               (output is stdout)
+    or <input> | m5 [<options>] <output>    (input given through stdin)
+    or <input> | m5 [<options>]             (input given through stdin; output is stdout)
 
 Options:
   --version            print the version string
   --help               print this message
+  --help-syntax        see help for writing m5 files
   --safe               exit with error on encountering undefined macro
 
   -p <text>            set string marking beginning of m5 directive lines

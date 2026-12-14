@@ -15,6 +15,7 @@ const FlagState = enum(u8) {none, prefix, define};
 
 const banned_key_chars = "=+-*/&|!<>() \t";
 const help_text = @embedFile("help.txt");
+const help_syntax_text = @embedFile("help-syntax.txt");
 
 /// Reads information given by CLI flags into `ctx`.
 /// Returns whether to continue program execution.
@@ -98,6 +99,12 @@ pub fn readFlags(io: Io, ctx: *Context, args: *Args.Iterator) error{System, User
 			File.stdout().writeStreamingAll(
 				io,
 				std.fmt.comptimePrint(help_text, .{root.version})) catch {};
+			return false;
+		}
+		else if (str.eql(arg[1..], "-help-syntax")) {
+			File.stdout().writeStreamingAll(
+				io,
+				std.fmt.comptimePrint(help_syntax_text, .{})) catch {};
 			return false;
 		}
 		// When encountering undefined macros, exit with error

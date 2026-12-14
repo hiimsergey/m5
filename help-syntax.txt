@@ -1,0 +1,44 @@
+Input file keywords:
+  if <expr>            following lines get passed to output, until the next
+                         occurence of if/else/end, if <expr> evaluates to true
+                         can be nested
+  else                 if preceeding line were not passed to output, the
+                         following will until the next occurence of if/else/end
+  else if <expr>       equivalent to
+                         "else
+                         if <expr>"
+  end <text>?          ends scope opened by an "if" keyword
+                         anything after the "end" keyword gets ignored
+  rem <text>?          comment
+                         anything after the "end" keyword gets ignored
+
+Expression format:
+  0 / 12 / -4711       signed integer literal
+                         0 is falsy, anything else truthy
+  foo                  macro identifier passed with -d flag
+  !<expr>              negation
+  <expr> [&/|] <expr>    logical AND/OR
+  <expr> [cmp] <expr>  comparison of integers or expression values
+                         [cmp] can be one of: <, <=, >=, !=
+                         can be chained, e.g.: <expr> [cmp] <expr> [cmp] <expr> ...
+  (...)                group expression parts
+
+Example usage:
+  m5 if 1
+    this is a truthy expression
+  m5 end
+
+  m5 alice | bob
+    hi either alice or bob
+  m5 else if charlie
+    hi charlie
+  m5 end
+
+  m5 if alice & (bob | charlie) & year > 2026
+    complex expression evaluates to true
+  m5 else
+  m5 rem this line is never passed to output
+    m5 if another_expression
+      nested expressions are allowed
+    m5 end
+  m5 end
